@@ -46,12 +46,10 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
 
   // Main video form state (Cover Thumbnail Only — no main video URL/type)
   const [title, setTitle] = useState('');
-  const [slug, setSlug] = useState('');
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [category, setCategory] = useState('General');
   const [description, setDescription] = useState('');
   const [customAdLink, setCustomAdLink] = useState('');
-  const [duration, setDuration] = useState('05:00');
   const [isFeatured, setIsFeatured] = useState(false);
   const [isFresh, setIsFresh] = useState(true);
   const [isPublished, setIsPublished] = useState(true);
@@ -62,7 +60,6 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
 
   // Sub-videos state
   const [subVideos, setSubVideos] = useState<SubVideo[]>([]);
-  const [subTitle, setSubTitle] = useState('');
   const [subUrl, setSubUrl] = useState('');
   const [subType, setSubType] = useState<VideoType>('embed');
   const [subThumb, setSubThumb] = useState('');
@@ -76,12 +73,10 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
     setIsCreating(true);
     setEditingVideo(null);
     setTitle('');
-    setSlug('');
     setThumbnailUrl('');
     setCategory(defaultCat);
     setDescription('');
     setCustomAdLink('');
-    setDuration('05:00');
     setIsFeatured(false);
     setIsFresh(true);
     setIsPublished(true);
@@ -93,12 +88,10 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
     setIsCreating(false);
     setEditingVideo(video);
     setTitle(video.title);
-    setSlug(video.slug);
     setThumbnailUrl(video.thumbnail_url);
     setCategory(video.category || defaultCat);
     setDescription(video.description ?? '');
     setCustomAdLink(video.custom_ad_link ?? '');
-    setDuration(video.duration || '05:00');
     setIsFeatured(Boolean(video.is_featured));
     setIsFresh(video.is_fresh ?? true);
     setIsPublished(video.is_published);
@@ -171,7 +164,11 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
     setThumbnailUrl(mirroredThumbUrl);
     setMirroringVideo(false);
 
-    const finalSlug = slug.trim() || slugify(title) || `video-${Date.now()}`;
+    const baseSlug = slugify(title) || 'video';
+    const finalSlug = isCreating
+      ? `${baseSlug}-${Math.random().toString(36).substring(2, 7)}`
+      : editingVideo?.slug || `${baseSlug}-${Math.random().toString(36).substring(2, 7)}`;
+
     const payload = {
       title: title.trim(),
       slug: finalSlug,
@@ -181,7 +178,7 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
       main_video_url: null,
       video_type: 'embed' as VideoType,
       custom_ad_link: customAdLink.trim() || null,
-      duration: duration.trim() || '05:00',
+      duration: editingVideo?.duration || '00:00',
       is_featured: isFeatured,
       is_fresh: isFresh,
       is_published: isPublished,
@@ -238,7 +235,7 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
   };
 
   const handleAddSubVideo = async () => {
-    if (!editingVideo || !subTitle.trim() || !subUrl.trim()) return;
+    if (!editingVideo || !subUrl.trim()) return;
     setAddingSub(true);
     setMirroringSub(true);
 
@@ -253,12 +250,13 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
       subVideos.length > 0
         ? Math.max(...subVideos.map((s) => s.sort_order)) + 1
         : 0;
+    const autoPartTitle = `Part ${subVideos.length + 1}`;
 
     const { data, error } = await supabase
       .from('sub_videos')
       .insert({
         video_id: editingVideo.id,
-        title: subTitle.trim(),
+        title: autoPartTitle,
         video_url: mirroredSubUrl,
         video_type: subType,
         thumbnail_url: mirroredSubThumb,
@@ -269,7 +267,6 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
 
     if (!error && data) {
       setSubVideos((prev) => [...prev, data as SubVideo]);
-      setSubTitle('');
       setSubUrl('');
       setSubThumb('');
       await onRefresh();
@@ -439,35 +436,17 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
             )}
 
             <form onSubmit={handleSaveVideo} className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-300">
-                    Title *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={title}
-                    onChange={(e) => {
-                      setTitle(e.target.value);
-                      if (isCreating) setSlug(slugify(e.target.value));
-                    }}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-300">
-                    Slug *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={slug}
-                    onChange={(e) => setSlug(slugify(e.target.value))}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
-                  />
-                </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-300">
+                  Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
+                />
               </div>
 
               {/* Cover Thumbnail URL + Upload */}
@@ -480,7 +459,7 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
                     type="url"
                     required
                     value={thumbnailUrl}
-                    onChange={(e) => setThumbnailUrl(e.target.value)}
+                    onChange={(e) => setThumbnailUrl(e.target.value.trim())}
                     placeholder="https://..."
                     className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
                   />
@@ -498,7 +477,7 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-zinc-300">
                     Category
@@ -514,19 +493,6 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
                       </option>
                     ))}
                   </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-300">
-                    Duration
-                  </label>
-                  <input
-                    type="text"
-                    value={duration}
-                    onChange={(e) => setDuration(e.target.value)}
-                    placeholder="05:00"
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
-                  />
                 </div>
 
                 <div>
@@ -618,22 +584,14 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
                 </h4>
 
                 <div className="space-y-2.5 rounded-xl border border-white/10 bg-zinc-950/70 p-3">
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      value={subTitle}
-                      onChange={(e) => setSubTitle(e.target.value)}
-                      placeholder="Part title (e.g. Part 1)"
-                      className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white outline-none focus:border-amber-500"
-                    />
+                  <div>
                     <select
                       value={subType}
                       onChange={(e) => setSubType(e.target.value as VideoType)}
-                      className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white outline-none focus:border-amber-500"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white outline-none focus:border-amber-500"
                     >
-                      <option value="embed">Iframe / Google Drive Embed</option>
+                      <option value="embed">Iframe / Google Drive / Website Embed</option>
                       <option value="direct">Direct MP4/WebM/M3U8</option>
-                      <option value="external">External Link</option>
                     </select>
                   </div>
 
@@ -669,7 +627,7 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
                     />
                     <button
                       type="button"
-                      disabled={addingSub || !subTitle.trim() || !subUrl.trim()}
+                      disabled={addingSub || !subUrl.trim()}
                       onClick={handleAddSubVideo}
                       className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-bold text-black hover:bg-amber-400 disabled:opacity-50"
                     >

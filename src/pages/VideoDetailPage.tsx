@@ -1,24 +1,54 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Calendar,
-  Clock,
-  Eye,
-  Layers,
-  Lock,
-  Play,
-  Sparkles,
-  Unlock,
-} from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Lock, Play, Sparkles, Unlock, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { SubVideo, Video } from '../types/database';
 import { Header } from '../components/Header';
-import { VideoPlayer } from '../components/VideoPlayer';
+import {
+  extractGoogleDriveFileId,
+  isDirectVideoFile,
+  VideoPlayer,
+} from '../components/VideoPlayer';
 import { useAdGate } from '../hooks/useAdGate';
+
+function SubVideoPreviewBackground({ sub }: { sub: SubVideo }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return <div className="absolute inset-0 bg-black" />;
+  }
+
+  const driveId = extractGoogleDriveFileId(sub.video_url);
+  if (driveId) {
+    return (
+      <img
+        src={`https://drive.google.com/thumbnail?id=${driveId}&sz=w800`}
+        alt=""
+        onError={() => setFailed(true)}
+        className="h-full w-full object-cover opacity-85 transition-transform duration-500 group-hover:scale-105"
+      />
+    );
+  }
+
+  if (sub.video_type === 'direct' || isDirectVideoFile(sub.video_url)) {
+    return (
+      <video
+        src={`${sub.video_url}#t=0.5`}
+        preload="metadata"
+        playsInline
+        muted
+        onError={() => setFailed(true)}
+        className="h-full w-full object-cover opacity-85 transition-transform duration-500 group-hover:scale-105"
+      />
+    );
+  }
+
+  return <div className="absolute inset-0 bg-black" />;
+}
 
 export function VideoDetailPage() {
   const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
   const [video, setVideo] = useState<Video | null>(null);
   const [subVideos, setSubVideos] = useState<SubVideo[]>([]);
   const [playingSubIds, setPlayingSubIds] = useState<Record<string, boolean>>({});
@@ -94,17 +124,14 @@ export function VideoDetailPage() {
     });
 
     if (result.unlocked) {
-      if (sub.video_type === 'external') {
-        window.open(sub.video_url, '_blank', 'noopener,noreferrer');
-      } else {
-        setPlayingSubIds((prev) => ({ ...prev, [sub.id]: true }));
-      }
+      // Always play strictly in-page (never open a new tab once unlocked)
+      setPlayingSubIds((prev) => ({ ...prev, [sub.id]: true }));
     } else {
       const remaining = Math.max(0, result.clicksRequired - result.clicksDone);
       setToastMessage(
         remaining === 0
-          ? `"${sub.title}" আনলক হয়েছে! এখন আবার ট্যাপ করে দেখুন।`
-          : `অ্যাড ওপেন হয়েছে! আনলক করতে আরও ${remaining} বার ক্লিক করুন।`
+          ? 'আনলক হয়েছে! এখন আবার ক্লিক করে দেখুন।'
+          : `Ads এলে Back করে আবার click করুন। (${remaining} বার বাকি)`
       );
     }
   };
@@ -147,168 +174,102 @@ export function VideoDetailPage() {
       <Header />
 
       {/* Centered Dark Theatre Layout */}
-      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mb-5">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 transition-colors hover:text-amber-400"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Portal
-          </Link>
-        </div>
-
-        {/* Top Cover Banner Card ONLY (No Main Video Player on Top) */}
+      <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+        {/* 100% Clean Top Cover Image Card (No title, category, duration, views, or date) */}
         <div className="rounded-3xl bg-gradient-to-r from-teal-400 via-cyan-500 to-purple-500 p-[2px] shadow-[0_0_40px_rgba(45,212,191,0.18)]">
-          <div className="overflow-hidden rounded-[22px] bg-[#141418]">
-            <div className="relative aspect-video w-full overflow-hidden bg-black">
-              <img
-                src={video.thumbnail_url}
-                alt={video.title}
-                className="h-full w-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#141418] via-black/25 to-transparent" />
-
-              <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-black/80 px-2.5 py-1 text-xs font-semibold text-amber-300 backdrop-blur-md">
-                <Clock className="h-3.5 w-3.5" />
-                {video.duration || '05:00'}
-              </span>
-            </div>
-
-            {/* Cover Metadata */}
-            <div className="p-5 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="rounded-full bg-amber-500/15 px-3 py-0.5 text-xs font-bold text-amber-400 ring-1 ring-amber-500/30">
-                  {video.category}
-                </span>
-
-                <div className="flex items-center gap-4 text-xs text-zinc-400">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Eye className="h-3.5 w-3.5 text-zinc-500" />
-                    {video.views_count.toLocaleString()} views
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Calendar className="h-3.5 w-3.5 text-zinc-500" />
-                    {new Date(video.created_at).toLocaleDateString()}
-                  </span>
-                </div>
-              </div>
-
-              <h1 className="mt-3 text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-                {video.title}
-              </h1>
-
-              {video.description && (
-                <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-zinc-300">
-                  {video.description}
-                </p>
-              )}
-            </div>
+          <div className="relative aspect-video w-full overflow-hidden rounded-[22px] bg-black">
+            <img
+              src={video.thumbnail_url}
+              alt={video.title}
+              className="h-full w-full object-contain bg-black"
+            />
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              aria-label="Back to Home"
+              className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-zinc-200 ring-1 ring-white/20 backdrop-blur-md transition-colors hover:bg-black hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
         </div>
 
-        {/* Stacked Video Parts */}
-        <section className="mt-10 space-y-6">
-          <div className="flex items-center gap-2">
-            <Layers className="h-5 w-5 text-amber-400" />
-            <h2 className="text-lg font-bold text-white">
-              Video Parts ({subVideos.length})
-            </h2>
+        {/* Stacked Sub-Video Cards (No section heading, no part top bar, no repeated cover thumbnail) */}
+        {subVideos.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-[#141418] py-12 text-center text-sm text-zinc-500">
+            No video parts added yet.
           </div>
+        ) : (
+          <div className="space-y-6">
+            {subVideos.map((sub) => {
+              const status = getGateStatus('sub', sub.id, video.custom_ad_link);
+              const isPlaying = Boolean(playingSubIds[sub.id]);
 
-          {subVideos.length === 0 ? (
-            <div className="rounded-2xl border border-white/10 bg-[#141418] py-12 text-center text-sm text-zinc-500">
-              No video parts added yet.
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {subVideos.map((sub, idx) => {
-                const status = getGateStatus('sub', sub.id, video.custom_ad_link);
-                const isPlaying = Boolean(playingSubIds[sub.id]);
-
-                return (
-                  <div
-                    key={sub.id}
-                    className={`rounded-2xl p-[1.5px] transition-all duration-300 ${
-                      status.unlocked
-                        ? 'bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-500 shadow-[0_0_28px_rgba(16,185,129,0.2)]'
-                        : 'bg-gradient-to-r from-teal-400 via-purple-500 to-fuchsia-500 shadow-[0_0_28px_rgba(168,85,247,0.2)]'
-                    }`}
-                  >
-                    <div className="overflow-hidden rounded-[15px] bg-[#141418]">
-                      {/* Card Header */}
-                      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-                        <div className="flex items-center gap-2.5">
-                          <span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-bold text-amber-400">
-                            PART {idx + 1}
-                          </span>
-                          <h3 className="text-sm font-bold text-white sm:text-base">
-                            {sub.title}
-                          </h3>
-                        </div>
-                      </div>
-
-                      {/* Player or Tap to Play Cover */}
-                      {isPlaying ? (
-                        <VideoPlayer
-                          url={sub.video_url}
-                          videoType={sub.video_type}
-                          title={sub.title}
-                          poster={sub.thumbnail_url || video.thumbnail_url}
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleSubCardClick(sub)}
-                          className="group relative block aspect-video w-full overflow-hidden bg-black text-left focus:outline-none"
-                        >
-                          <img
-                            src={sub.thumbnail_url || video.thumbnail_url}
-                            alt={sub.title}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                          />
-                          <div className="absolute inset-0 bg-black/45 transition-colors group-hover:bg-black/35" />
-
-                          {/* Centered Glowing Purple "Tap to play" Button */}
-                          <div className="absolute inset-0 flex items-center justify-center">
-                            <span className="inline-flex items-center gap-2.5 rounded-full bg-purple-600 px-6 py-3 text-sm font-bold text-white shadow-[0_0_30px_rgba(147,51,234,0.85)] ring-1 ring-purple-300/40 transition-all group-hover:scale-105 group-hover:bg-purple-500">
-                              <Play className="h-4 w-4 fill-current" />
-                              Tap to play
-                            </span>
-                          </div>
-                        </button>
-                      )}
-
-                      {/* Interactive Bottom Status Bar */}
+              return (
+                <div
+                  key={sub.id}
+                  className={`rounded-2xl p-[1.5px] transition-all duration-300 ${
+                    status.unlocked
+                      ? 'bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-500 shadow-[0_0_28px_rgba(16,185,129,0.2)]'
+                      : 'bg-gradient-to-r from-teal-400 via-purple-500 to-fuchsia-500 shadow-[0_0_28px_rgba(168,85,247,0.2)]'
+                  }`}
+                >
+                  <div className="overflow-hidden rounded-[15px] bg-black">
+                    {isPlaying ? (
+                      <VideoPlayer
+                        url={sub.video_url}
+                        videoType={sub.video_type}
+                        title={sub.title}
+                      />
+                    ) : (
                       <button
                         type="button"
                         onClick={() => handleSubCardClick(sub)}
-                        className={`flex w-full items-center justify-center gap-2 px-4 py-3 text-xs font-bold transition-colors sm:text-sm ${
-                          status.unlocked
-                            ? 'border-t border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
-                            : 'border-t border-purple-500/30 bg-purple-500/10 text-amber-300 hover:bg-purple-500/20'
-                        }`}
+                        className="group relative block aspect-video w-full overflow-hidden bg-black text-left focus:outline-none"
                       >
-                        {status.unlocked ? (
-                          <>
-                            <Unlock className="h-4 w-4 text-emerald-400" />
-                            <span>ভিডিওটি আনলক হয়েছে — এখন দেখুন</span>
-                          </>
-                        ) : (
-                          <>
-                            <Lock className="h-4 w-4 text-amber-400" />
-                            <span>অ্যাড দেখে ভিডিওটি আনলক করুন</span>
-                          </>
-                        )}
+                        <SubVideoPreviewBackground sub={sub} />
+                        <div className="absolute inset-0 bg-black/40 transition-colors group-hover:bg-black/30" />
+
+                        {/* Center Glowing Purple Play Button + "Tap to play." Dark Pill */}
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
+                          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-purple-600 text-white shadow-[0_0_35px_rgba(147,51,234,0.9)] ring-2 ring-purple-300/40 transition-transform group-hover:scale-110 group-hover:bg-purple-500">
+                            <Play className="ml-0.5 h-7 w-7 fill-current" />
+                          </span>
+                          <span className="rounded-full bg-black/80 px-4 py-1 text-xs font-semibold text-zinc-100 ring-1 ring-white/15 backdrop-blur-md">
+                            Tap to play.
+                          </span>
+                        </div>
                       </button>
-                    </div>
+                    )}
+
+                    {/* Bottom Status Bar */}
+                    <button
+                      type="button"
+                      onClick={() => handleSubCardClick(sub)}
+                      className={`flex w-full items-center justify-center gap-2 px-4 py-3 text-xs font-bold transition-colors sm:text-sm ${
+                        status.unlocked
+                          ? 'border-t border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
+                          : 'border-t border-purple-500/30 bg-[#141418] text-amber-300 hover:bg-purple-500/15'
+                      }`}
+                    >
+                      {status.unlocked ? (
+                        <>
+                          <Unlock className="h-4 w-4 text-emerald-400" />
+                          <span>Ads এলে Back করে আবার click করুন।</span>
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="h-4 w-4 text-amber-400" />
+                          <span>Ads এলে Back করে আবার click করুন।</span>
+                        </>
+                      )}
+                    </button>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </main>
 
       {toastMessage && (

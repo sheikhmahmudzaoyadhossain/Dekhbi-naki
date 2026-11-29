@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ChevronLeft,
   ChevronRight,
-  Clock,
   ExternalLink,
-  Eye,
   Flame,
   Play,
   Sparkles,
@@ -19,12 +18,13 @@ import {
   HomepageNativeBanner,
   HomepageSideAndDisplayBanners,
 } from '../components/HomepageAds';
-import { VideoCard } from '../components/VideoCard';
+import { formatMonthYear, VideoCard } from '../components/VideoCard';
 import { useAdGate } from '../hooks/useAdGate';
 
 type FilterTab = 'all' | 'trending' | 'latest' | 'most_viewed' | 'fresh';
 
 const ITEMS_PER_PAGE = 12;
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -36,13 +36,18 @@ export function HomePage() {
     (searchParams.get('filter') as FilterTab) || 'all'
   );
   const [currentPage, setCurrentPage] = useState(1);
+  const [heroIndex, setHeroIndex] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
 
-  const { getGateStatus, triggerGate } = useAdGate();
+  const { triggerGate } = useAdGate();
 
   useEffect(() => {
     const paramFilter = searchParams.get('filter') as FilterTab | null;
-    if (paramFilter && ['all', 'trending', 'latest', 'most_viewed', 'fresh'].includes(paramFilter)) {
+    if (
+      paramFilter &&
+      ['all', 'trending', 'latest', 'most_viewed', 'fresh'].includes(paramFilter)
+    ) {
       setActiveFilter(paramFilter);
     }
   }, [searchParams]);
@@ -77,18 +82,37 @@ export function HomePage() {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
-  const featuredVideo = useMemo(() => {
-    if (videos.length === 0) return null;
-    return videos.find((v) => v.is_featured) ?? videos[0];
+  const heroVideos = useMemo(() => {
+    if (videos.length === 0) return [];
+    const featured = videos.filter((v) => v.is_featured);
+    return featured.length > 0 ? featured : videos.slice(0, 5);
   }, [videos]);
 
+  useEffect(() => {
+    setHeroIndex(0);
+  }, [heroVideos.length]);
+
+  useEffect(() => {
+    if (heroVideos.length <= 1) return;
+    const timer = setInterval(() => {
+      setHeroIndex((prev) => (prev + 1) % heroVideos.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [heroVideos.length]);
+
   const freshVideos = useMemo(() => {
+    const now = Date.now();
+    const recent24h = videos.filter(
+      (v) => now - new Date(v.created_at).getTime() <= TWENTY_FOUR_HOURS_MS
+    );
+    if (recent24h.length > 0) return recent24h.slice(0, 12);
     const flagged = videos.filter((v) => v.is_fresh);
     return flagged.length > 0 ? flagged.slice(0, 12) : videos.slice(0, 8);
   }, [videos]);
 
   const filteredVideos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const now = Date.now();
     let list = videos.filter((v) => {
       if (!q) return true;
       return (
@@ -99,7 +123,10 @@ export function HomePage() {
     });
 
     if (activeFilter === 'fresh') {
-      list = list.filter((v) => v.is_fresh);
+      const recent24h = list.filter(
+        (v) => now - new Date(v.created_at).getTime() <= TWENTY_FOUR_HOURS_MS
+      );
+      list = recent24h.length > 0 ? recent24h : list.filter((v) => v.is_fresh);
     }
 
     if (activeFilter === 'most_viewed' || activeFilter === 'trending') {
@@ -167,6 +194,8 @@ export function HomePage() {
     { key: 'most_viewed', label: 'Most Viewed' },
   ];
 
+  const activeHero = heroVideos[heroIndex] ?? heroVideos[0];
+
   return (
     <div className="min-h-screen bg-[#0a0a0c] text-zinc-100">
       <Header
@@ -180,8 +209,8 @@ export function HomePage() {
       <HomepageFloatingScripts />
 
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6">
-        {/* 1. Weekly Highlights Hero */}
-        {!loading && featuredVideo && !searchQuery && (
+        {/* 1. Weekly Highlights Auto-Sliding Hero Carousel */}
+        {!loading && activeHero && !searchQuery && (
           <section>
             <div className="mb-3 flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-amber-400" />
@@ -190,58 +219,100 @@ export function HomePage() {
               </h2>
             </div>
 
-            <div className="group relative aspect-video max-h-[460px] w-full overflow-hidden rounded-3xl border border-white/10 bg-[#141418] shadow-2xl">
+            <div
+              onTouchStart={(e) => {
+                touchStartXRef.current = e.touches[0]?.clientX ?? null;
+              }}
+              onTouchEnd={(e) => {
+                if (touchStartXRef.current === null || heroVideos.length <= 1) return;
+                const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+                const diff = touchStartXRef.current - endX;
+                if (diff > 40) {
+                  setHeroIndex((prev) => (prev + 1) % heroVideos.length);
+                } else if (diff < -40) {
+                  setHeroIndex((prev) => (prev - 1 + heroVideos.length) % heroVideos.length);
+                }
+                touchStartXRef.current = null;
+              }}
+              className="group relative aspect-video max-h-[460px] w-full overflow-hidden rounded-3xl border border-white/10 bg-[#141418] shadow-2xl"
+            >
               <img
-                src={featuredVideo.thumbnail_url}
-                alt={featuredVideo.title}
+                key={activeHero.id}
+                src={activeHero.thumbnail_url}
+                alt={activeHero.title}
                 className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0c] via-[#0a0a0c]/55 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0c] via-[#0a0a0c]/50 to-transparent" />
               <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0c]/90 via-[#0a0a0c]/40 to-transparent" />
 
-              {/* #1 Amber Badge */}
-              <div className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-3 py-1 text-xs font-extrabold text-black shadow-[0_0_20px_rgba(245,158,11,0.55)] sm:left-6 sm:top-6">
-                <span>#1</span>
-                <span className="uppercase tracking-wide">Featured</span>
-              </div>
+              {/* Left/Right Carousel Arrows */}
+              {heroVideos.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous highlight"
+                    onClick={() =>
+                      setHeroIndex((prev) => (prev - 1 + heroVideos.length) % heroVideos.length)
+                    }
+                    className="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-black/55 p-2 text-white opacity-0 backdrop-blur-md transition-opacity hover:bg-black/80 group-hover:opacity-100"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next highlight"
+                    onClick={() => setHeroIndex((prev) => (prev + 1) % heroVideos.length)}
+                    className="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-black/55 p-2 text-white opacity-0 backdrop-blur-md transition-opacity hover:bg-black/80 group-hover:opacity-100"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
+                </>
+              )}
 
-              {/* Hero Content */}
+              {/* Minimal Bottom-Left Overlay: Label, Title, Month • Year, Watch now */}
               <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-8">
                 <div className="max-w-2xl">
-                  <div className="mb-2 flex flex-wrap items-center gap-3 text-xs text-zinc-300">
-                    <span className="rounded-md bg-white/10 px-2.5 py-0.5 font-semibold text-amber-300 backdrop-blur-md">
-                      {featuredVideo.category}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5 text-amber-400" />
-                      {featuredVideo.duration || '05:00'}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Eye className="h-3.5 w-3.5 text-zinc-400" />
-                      {featuredVideo.views_count.toLocaleString()} views
-                    </span>
-                  </div>
+                  <p className="mb-1.5 text-[11px] font-bold tracking-widest text-amber-400 uppercase">
+                    MOST VIEWED THIS WEEK
+                  </p>
 
                   <h1 className="line-clamp-2 text-xl font-extrabold tracking-tight text-white sm:text-3xl">
-                    {featuredVideo.title}
+                    {activeHero.title}
                   </h1>
 
-                  {featuredVideo.description && (
-                    <p className="mt-2 hidden line-clamp-2 text-sm text-zinc-300 sm:block">
-                      {featuredVideo.description}
-                    </p>
-                  )}
+                  <p className="mt-1.5 text-xs font-medium text-zinc-300">
+                    {formatMonthYear(activeHero.created_at)}
+                  </p>
 
                   <button
                     type="button"
-                    onClick={() => handleVideoTrigger(featuredVideo)}
-                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 text-sm font-bold text-black shadow-[0_0_30px_rgba(245,158,11,0.5)] transition-all hover:bg-amber-400 hover:shadow-[0_0_40px_rgba(245,158,11,0.7)]"
+                    onClick={() => handleVideoTrigger(activeHero)}
+                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-bold text-black shadow-[0_0_30px_rgba(245,158,11,0.5)] transition-all hover:bg-amber-400 hover:shadow-[0_0_40px_rgba(245,158,11,0.7)]"
                   >
                     <Play className="h-4 w-4 fill-current" />
-                    Watch Now
+                    Watch now
                   </button>
                 </div>
               </div>
+
+              {/* Clickable Pagination Indicator Dots (Bottom-Right) */}
+              {heroVideos.length > 1 && (
+                <div className="absolute bottom-5 right-5 z-10 flex items-center gap-1.5 sm:bottom-8 sm:right-8">
+                  {heroVideos.map((hv, idx) => (
+                    <button
+                      key={hv.id}
+                      type="button"
+                      aria-label={`Slide ${idx + 1}`}
+                      onClick={() => setHeroIndex(idx)}
+                      className={`h-2 rounded-full transition-all ${
+                        idx === heroIndex
+                          ? 'w-6 bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.7)]'
+                          : 'w-2 bg-white/35 hover:bg-white/60'
+                      }`}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           </section>
         )}
@@ -285,21 +356,15 @@ export function HomePage() {
             </div>
 
             <div className="no-scrollbar flex gap-4 overflow-x-auto pb-2">
-              {freshVideos.map((video) => {
-                const status = getGateStatus('main', video.id, video.custom_ad_link);
-                return (
-                  <div key={video.id} className="w-56 shrink-0 sm:w-64">
-                    <VideoCard
-                      video={video}
-                      isUnlocked={status.unlocked}
-                      clicksDone={status.clicksDone}
-                      clicksRequired={status.clicksRequired}
-                      badgeLabel="NEW"
-                      onCardClick={handleVideoTrigger}
-                    />
-                  </div>
-                );
-              })}
+              {freshVideos.map((video) => (
+                <div key={video.id} className="w-52 shrink-0 sm:w-60">
+                  <VideoCard
+                    video={video}
+                    variant="fresh"
+                    onCardClick={handleVideoTrigger}
+                  />
+                </div>
+              ))}
             </div>
           </section>
         )}
@@ -348,20 +413,14 @@ export function HomePage() {
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-4">
-                {paginatedVideos.map((video) => {
-                  const status = getGateStatus('main', video.id, video.custom_ad_link);
-                  return (
-                    <VideoCard
-                      key={video.id}
-                      video={video}
-                      isUnlocked={status.unlocked}
-                      clicksDone={status.clicksDone}
-                      clicksRequired={status.clicksRequired}
-                      badgeLabel="VIDEO"
-                      onCardClick={handleVideoTrigger}
-                    />
-                  );
-                })}
+                {paginatedVideos.map((video) => (
+                  <VideoCard
+                    key={video.id}
+                    video={video}
+                    variant="trending"
+                    onCardClick={handleVideoTrigger}
+                  />
+                ))}
               </div>
 
               {/* Clean Numbered Pagination (1 2 3 4 >) */}
