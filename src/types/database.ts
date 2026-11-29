@@ -1,0 +1,52 @@
+export type VideoType = 'embed' | 'direct' | 'external';
+
+export interface SiteSettings {
+  id: number;
+  site_name: string;
+  logo_url: string | null;
+  ad_direct_links: string[];
+  clicks_required_main: number;
+  clicks_required_sub: number;
+  ad_cooldown_minutes: number;
+  header_ad_script: string | null;
+  updated_at: string;
+}
+
+export interface Video {
+  id: string;
+  title: string;
+  slug: string;
+  thumbnail_url: string;
+  category: string;
+  description: string | null;
+  main_video_url: string | null;
+  video_type: VideoType;
+  custom_ad_link: string | null;
+  views_count: number;
+  is_published: boolean;
+  created_at: string;
+}
+
+export interface VideoWithSubCount extends Video {
+  sub_videos?: { count: number }[];
+}
+
+export interface SubVideo {
+  id: string;
+  video_id: string;
+  title: string;
+  thumbnail_url: string | null;
+  video_url: string;
+  video_type: VideoType;
+  sort_order: number;
+  created_at: string;
+}
+
+export type AdEventType = 'main_ad_click' | 'sub_ad_click' | 'video_view';
+
+export interface AdAnalyticsEvent {
+  id: string;
+  event_type: AdEventType;
+  video_id: string | null;
+  created_at: string;
+}
