@@ -21,7 +21,6 @@ export function VideoDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const [video, setVideo] = useState<Video | null>(null);
   const [subVideos, setSubVideos] = useState<SubVideo[]>([]);
-  const [playingMain, setPlayingMain] = useState(false);
   const [playingSubIds, setPlayingSubIds] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -34,7 +33,6 @@ export function VideoDetailPage() {
     async function loadVideo() {
       if (!slug) return;
       setLoading(true);
-      setPlayingMain(false);
       setPlayingSubIds({});
 
       const { data: videoData, error } = await supabase
@@ -160,50 +158,22 @@ export function VideoDetailPage() {
           </Link>
         </div>
 
-        {/* Top Cover Banner Card with Glowing Teal-to-Purple Neon Gradient Border */}
+        {/* Top Cover Banner Card ONLY (No Main Video Player on Top) */}
         <div className="rounded-3xl bg-gradient-to-r from-teal-400 via-cyan-500 to-purple-500 p-[2px] shadow-[0_0_40px_rgba(45,212,191,0.18)]">
           <div className="overflow-hidden rounded-[22px] bg-[#141418]">
-            {playingMain && video.main_video_url ? (
-              <VideoPlayer
-                url={video.main_video_url}
-                videoType={video.video_type}
-                title={video.title}
-                poster={video.thumbnail_url}
+            <div className="relative aspect-video w-full overflow-hidden bg-black">
+              <img
+                src={video.thumbnail_url}
+                alt={video.title}
+                className="h-full w-full object-cover"
               />
-            ) : (
-              <div className="relative aspect-video w-full overflow-hidden bg-black">
-                <img
-                  src={video.thumbnail_url}
-                  alt={video.title}
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#141418] via-black/30 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#141418] via-black/25 to-transparent" />
 
-                {video.main_video_url && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (video.video_type === 'external') {
-                        window.open(video.main_video_url!, '_blank', 'noopener,noreferrer');
-                      } else {
-                        setPlayingMain(true);
-                      }
-                    }}
-                    className="group absolute inset-0 flex items-center justify-center"
-                  >
-                    <span className="inline-flex items-center gap-2 rounded-full bg-amber-500 px-6 py-3 text-sm font-bold text-black shadow-[0_0_30px_rgba(245,158,11,0.6)] transition-transform group-hover:scale-105">
-                      <Play className="h-4 w-4 fill-current" />
-                      Play Main Video
-                    </span>
-                  </button>
-                )}
-
-                <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-black/80 px-2 py-0.5 text-xs font-semibold text-amber-300 backdrop-blur-md">
-                  <Clock className="h-3 w-3" />
-                  {video.duration || '05:00'}
-                </span>
-              </div>
-            )}
+              <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-black/80 px-2.5 py-1 text-xs font-semibold text-amber-300 backdrop-blur-md">
+                <Clock className="h-3.5 w-3.5" />
+                {video.duration || '05:00'}
+              </span>
+            </div>
 
             {/* Cover Metadata */}
             <div className="p-5 sm:p-6">
@@ -237,16 +207,20 @@ export function VideoDetailPage() {
           </div>
         </div>
 
-        {/* Stacked Video Player Cards for Sub-Videos */}
-        {subVideos.length > 0 && (
-          <section className="mt-10 space-y-6">
-            <div className="flex items-center gap-2">
-              <Layers className="h-5 w-5 text-amber-400" />
-              <h2 className="text-lg font-bold text-white">
-                Video Parts ({subVideos.length})
-              </h2>
-            </div>
+        {/* Stacked Video Parts */}
+        <section className="mt-10 space-y-6">
+          <div className="flex items-center gap-2">
+            <Layers className="h-5 w-5 text-amber-400" />
+            <h2 className="text-lg font-bold text-white">
+              Video Parts ({subVideos.length})
+            </h2>
+          </div>
 
+          {subVideos.length === 0 ? (
+            <div className="rounded-2xl border border-white/10 bg-[#141418] py-12 text-center text-sm text-zinc-500">
+              No video parts added yet.
+            </div>
+          ) : (
             <div className="space-y-6">
               {subVideos.map((sub, idx) => {
                 const status = getGateStatus('sub', sub.id, video.custom_ad_link);
@@ -333,8 +307,8 @@ export function VideoDetailPage() {
                 );
               })}
             </div>
-          </section>
-        )}
+          )}
+        </section>
       </main>
 
       {toastMessage && (

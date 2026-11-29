@@ -142,7 +142,7 @@ export function useAdGate() {
 
       // Not unlocked yet -> increment click, open ad in new tab, log analytics
       const nextClicks = currentClicks + 1;
-      const cooldownMs = Math.max(1, settings.ad_cooldown_minutes) * 60 * 1000;
+      const cooldownMs = Math.max(1, settings.ad_cooldown_seconds || 30) * 1000;
       store[key] = {
         clicks: nextClicks,
         unlockedUntil: nextClicks >= clicksRequired ? now + cooldownMs : 0,
@@ -168,7 +168,7 @@ export function useAdGate() {
       settings.clicks_required_main,
       settings.clicks_required_sub,
       settings.ad_direct_links,
-      settings.ad_cooldown_minutes,
+      settings.ad_cooldown_seconds,
     ]
   );
 

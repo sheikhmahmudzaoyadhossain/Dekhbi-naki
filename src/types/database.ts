@@ -8,7 +8,26 @@ export interface SiteSettings {
   clicks_required_main: number;
   clicks_required_sub: number;
   ad_cooldown_minutes: number;
+  ad_cooldown_seconds: number;
   header_ad_script: string | null;
+  updated_at: string;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  created_at: string;
+}
+
+export interface R2Settings {
+  id: number;
+  enabled: boolean;
+  account_id: string | null;
+  access_key_id: string | null;
+  secret_access_key: string | null;
+  bucket_name: string | null;
+  public_url: string | null;
   updated_at: string;
 }
 

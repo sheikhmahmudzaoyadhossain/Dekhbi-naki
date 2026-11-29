@@ -11,7 +11,7 @@ export function SiteSettingsForm() {
   const [newAdLink, setNewAdLink] = useState('');
   const [clicksMain, setClicksMain] = useState(settings.clicks_required_main);
   const [clicksSub, setClicksSub] = useState(settings.clicks_required_sub);
-  const [cooldownMinutes, setCooldownMinutes] = useState(settings.ad_cooldown_minutes);
+  const [cooldownSeconds, setCooldownSeconds] = useState(settings.ad_cooldown_seconds);
   const [headerAdScript, setHeaderAdScript] = useState(settings.header_ad_script ?? '');
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -23,7 +23,7 @@ export function SiteSettingsForm() {
     setAdLinks(settings.ad_direct_links);
     setClicksMain(settings.clicks_required_main);
     setClicksSub(settings.clicks_required_sub);
-    setCooldownMinutes(settings.ad_cooldown_minutes);
+    setCooldownSeconds(settings.ad_cooldown_seconds);
     setHeaderAdScript(settings.header_ad_script ?? '');
   }, [settings]);
 
@@ -54,7 +54,7 @@ export function SiteSettingsForm() {
           ad_direct_links: adLinks.map((l) => l.trim()).filter(Boolean),
           clicks_required_main: Math.max(0, Number(clicksMain) || 0),
           clicks_required_sub: Math.max(0, Number(clicksSub) || 0),
-          ad_cooldown_minutes: Math.max(1, Number(cooldownMinutes) || 1),
+          ad_cooldown_seconds: Math.max(1, Math.floor(Number(cooldownSeconds) || 30)),
           header_ad_script: headerAdScript.trim() || null,
           updated_at: new Date().toISOString(),
         },
@@ -154,14 +154,16 @@ export function SiteSettingsForm() {
 
         <div>
           <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Unlock Cooldown (Minutes)
+            Unlock Cooldown (Seconds)
           </label>
           <input
             type="number"
             min={1}
-            value={cooldownMinutes}
-            onChange={(e) => setCooldownMinutes(Number(e.target.value))}
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-rose-500"
+            step={1}
+            value={cooldownSeconds}
+            onChange={(e) => setCooldownSeconds(Number(e.target.value))}
+            placeholder="30"
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
           />
         </div>
       </div>

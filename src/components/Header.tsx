@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
+import { supabase } from '../lib/supabase';
 
 interface HeaderProps {
   searchQuery?: string;
@@ -55,6 +56,23 @@ export function Header({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDoc>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (active) setIsAdmin(Boolean(data.session));
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setIsAdmin(Boolean(session));
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     const container = adContainerRef.current;
@@ -171,13 +189,15 @@ export function Header({
               </>
             )}
 
-            <Link
-              to="/admin"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-[#141418] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-amber-500/50 hover:text-amber-400"
-            >
-              <ShieldCheck className="h-3.5 w-3.5 text-amber-400" />
-              <span className="hidden sm:inline">Admin</span>
-            </Link>
+            {isAdmin && (
+              <Link
+                to="/admin"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-[#141418] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-amber-500/50 hover:text-amber-400"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-amber-400" />
+                <span className="hidden sm:inline">Admin</span>
+              </Link>
+            )}
           </div>
         </div>
 

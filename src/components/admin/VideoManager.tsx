@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Edit3,
   Eye,
+  Film,
   Layers,
   Plus,
   Trash2,
@@ -11,10 +12,18 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import type { SubVideo, Video, VideoType, VideoWithSubCount } from '../../types/database';
+import { uploadMediaFile } from '../../lib/storageUpload';
+import type {
+  Category,
+  SubVideo,
+  Video,
+  VideoType,
+  VideoWithSubCount,
+} from '../../types/database';
 
 interface VideoManagerProps {
   videos: VideoWithSubCount[];
+  categories: Category[];
   onRefresh: () => Promise<void>;
 }
 
@@ -27,18 +36,16 @@ function slugify(text: string): string {
     .replace(/-+/g, '-');
 }
 
-export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
+export function VideoManager({ videos, categories, onRefresh }: VideoManagerProps) {
   const [editingVideo, setEditingVideo] = useState<Video | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
-  // Main video form state
+  // Main video form state (Cover Thumbnail Only — no main video URL/type)
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [category, setCategory] = useState('General');
   const [description, setDescription] = useState('');
-  const [mainVideoUrl, setMainVideoUrl] = useState('');
-  const [videoType, setVideoType] = useState<VideoType>('embed');
   const [customAdLink, setCustomAdLink] = useState('');
   const [duration, setDuration] = useState('05:00');
   const [isFeatured, setIsFeatured] = useState(false);
@@ -48,13 +55,16 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Sub-videos state (when editing an existing video)
+  // Sub-videos state
   const [subVideos, setSubVideos] = useState<SubVideo[]>([]);
   const [subTitle, setSubTitle] = useState('');
   const [subUrl, setSubUrl] = useState('');
   const [subType, setSubType] = useState<VideoType>('embed');
   const [subThumb, setSubThumb] = useState('');
+  const [uploadingSubVideo, setUploadingSubVideo] = useState(false);
   const [addingSub, setAddingSub] = useState(false);
+
+  const defaultCat = categories[0]?.name || 'General';
 
   const openCreateModal = () => {
     setIsCreating(true);
@@ -62,10 +72,8 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
     setTitle('');
     setSlug('');
     setThumbnailUrl('');
-    setCategory('General');
+    setCategory(defaultCat);
     setDescription('');
-    setMainVideoUrl('');
-    setVideoType('embed');
     setCustomAdLink('');
     setDuration('05:00');
     setIsFeatured(false);
@@ -81,10 +89,8 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
     setTitle(video.title);
     setSlug(video.slug);
     setThumbnailUrl(video.thumbnail_url);
-    setCategory(video.category);
+    setCategory(video.category || defaultCat);
     setDescription(video.description ?? '');
-    setMainVideoUrl(video.main_video_url ?? '');
-    setVideoType(video.video_type);
     setCustomAdLink(video.custom_ad_link ?? '');
     setDuration(video.duration || '05:00');
     setIsFeatured(Boolean(video.is_featured));
@@ -113,19 +119,37 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
     setUploadingThumb(true);
     setFormError(null);
 
-    const ext = file.name.split('.').pop() || 'jpg';
-    const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const { error } = await supabase.storage
-      .from('thumbnails')
-      .upload(fileName, file, { cacheControl: '3600', upsert: false });
-
-    if (error) {
-      setFormError(`Thumbnail upload failed: ${error.message}`);
-    } else {
-      const { data } = supabase.storage.from('thumbnails').getPublicUrl(fileName);
-      setThumbnailUrl(data.publicUrl);
+    try {
+      const publicUrl = await uploadMediaFile(file, 'thumbnails');
+      setThumbnailUrl(publicUrl);
+    } catch (err) {
+      setFormError(
+        `Thumbnail upload failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setUploadingThumb(false);
+      e.target.value = '';
     }
-    setUploadingThumb(false);
+  };
+
+  const handleSubVideoFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingSubVideo(true);
+    setFormError(null);
+
+    try {
+      const publicUrl = await uploadMediaFile(file, 'videos');
+      setSubUrl(publicUrl);
+      setSubType('direct');
+    } catch (err) {
+      setFormError(
+        `Video upload failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setUploadingSubVideo(false);
+      e.target.value = '';
+    }
   };
 
   const handleSaveVideo = async (e: FormEvent) => {
@@ -133,15 +157,15 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
     setSaving(true);
     setFormError(null);
 
-    const finalSlug = (slug.trim() || slugify(title)) + (isCreating ? '' : '');
+    const finalSlug = slug.trim() || slugify(title) || `video-${Date.now()}`;
     const payload = {
       title: title.trim(),
       slug: finalSlug,
       thumbnail_url: thumbnailUrl.trim(),
       category: category.trim() || 'General',
       description: description.trim() || null,
-      main_video_url: mainVideoUrl.trim() || null,
-      video_type: videoType,
+      main_video_url: null,
+      video_type: 'embed' as VideoType,
       custom_ad_link: customAdLink.trim() || null,
       duration: duration.trim() || '05:00',
       is_featured: isFeatured,
@@ -159,7 +183,6 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
         setFormError(error.message);
       } else {
         await onRefresh();
-        // Switch straight to edit mode so admin can add sub-videos immediately
         await openEditModal(data as Video);
       }
     } else if (editingVideo) {
@@ -249,19 +272,24 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
 
   const showModal = isCreating || editingVideo !== null;
 
+  // Ensure current category is always selectable even if deleted from categories table
+  const categoryOptions = categories.some((c) => c.name === category)
+    ? categories
+    : [{ id: 'current', name: category, slug: slugify(category), created_at: '' }, ...categories];
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-bold text-white">Videos ({videos.length})</h2>
           <p className="text-xs text-zinc-400">
-            Create posts, upload thumbnails, and manage multi-part sub-videos.
+            Create cover posts, upload thumbnails, and add stacked video parts.
           </p>
         </div>
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/20 hover:bg-rose-600"
+          className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-black shadow-lg shadow-amber-500/20 hover:bg-amber-400"
         >
           <Plus className="h-4 w-4" />
           New Video
@@ -269,13 +297,13 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
       </div>
 
       {/* Videos List */}
-      <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-[#18181b]">
+      <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#141418]">
         {videos.length === 0 ? (
           <div className="py-12 text-center text-sm text-zinc-500">
             No videos yet. Click "New Video" to add one.
           </div>
         ) : (
-          <div className="divide-y divide-zinc-800/80">
+          <div className="divide-y divide-white/5">
             {videos.map((video) => {
               const subCount = video.sub_videos?.[0]?.count ?? 0;
               return (
@@ -283,17 +311,22 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
                   key={video.id}
                   className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
                 >
-                  <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex min-w-0 items-center gap-3.5">
                     <img
                       src={video.thumbnail_url}
                       alt={video.title}
-                      className="h-14 w-24 shrink-0 rounded-lg object-cover bg-zinc-900"
+                      className="h-14 w-24 shrink-0 rounded-lg bg-zinc-900 object-cover"
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="truncate text-sm font-semibold text-white">
                           {video.title}
                         </span>
+                        {video.is_featured && (
+                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-400">
+                            #1 Featured
+                          </span>
+                        )}
                         {!video.is_published && (
                           <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
                             Draft
@@ -301,13 +334,13 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
                         )}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-zinc-400">
-                        <span>{video.category}</span>
+                        <span className="text-amber-400/90">{video.category}</span>
                         <span className="inline-flex items-center gap-1">
                           <Eye className="h-3 w-3" />
                           {video.views_count}
                         </span>
                         <span className="inline-flex items-center gap-1">
-                          <Layers className="h-3 w-3 text-rose-400" />
+                          <Layers className="h-3 w-3 text-amber-400" />
                           {subCount} parts
                         </span>
                       </div>
@@ -318,7 +351,7 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
                     <button
                       type="button"
                       onClick={() => openEditModal(video)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800/80 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-amber-500/40 hover:text-amber-400"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                       Edit & Parts
@@ -342,15 +375,15 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
       {/* Create / Edit Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/80 p-4 pt-10 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-2xl border border-zinc-800 bg-[#18181b] p-6 shadow-2xl">
+          <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#141418] p-6 shadow-2xl">
             <div className="mb-5 flex items-center justify-between">
               <h3 className="text-lg font-bold text-white">
-                {isCreating ? 'Create New Video' : `Edit: ${editingVideo?.title}`}
+                {isCreating ? 'Create New Video Post' : `Edit: ${editingVideo?.title}`}
               </h3>
               <button
                 type="button"
                 onClick={closeModal}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/5 hover:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -376,7 +409,7 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
                       setTitle(e.target.value);
                       if (isCreating) setSlug(slugify(e.target.value));
                     }}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-rose-500"
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
                   />
                 </div>
 
@@ -389,15 +422,15 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
                     required
                     value={slug}
                     onChange={(e) => setSlug(slugify(e.target.value))}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-rose-500"
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
                   />
                 </div>
               </div>
 
-              {/* Thumbnail URL + Upload */}
+              {/* Cover Thumbnail URL + Upload */}
               <div>
                 <label className="mb-1 block text-xs font-medium text-zinc-300">
-                  Thumbnail URL * (or upload image)
+                  Cover Thumbnail URL * (or upload image)
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -406,10 +439,10 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
                     value={thumbnailUrl}
                     onChange={(e) => setThumbnailUrl(e.target.value)}
                     placeholder="https://..."
-                    className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-rose-500"
+                    className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
                   />
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-700">
-                    <Upload className="h-3.5 w-3.5" />
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-zinc-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-700">
+                    <Upload className="h-3.5 w-3.5 text-amber-400" />
                     {uploadingThumb ? 'Uploading...' : 'Upload'}
                     <input
                       type="file"
@@ -427,26 +460,16 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
                   <label className="mb-1 block text-xs font-medium text-zinc-300">
                     Category
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-rose-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-300">
-                    Video Type
-                  </label>
-                  <select
-                    value={videoType}
-                    onChange={(e) => setVideoType(e.target.value as VideoType)}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-rose-500"
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
                   >
-                    <option value="embed">Iframe Embed</option>
-                    <option value="direct">Direct MP4/M3U8</option>
-                    <option value="external">External Link</option>
+                    {categoryOptions.map((cat) => (
+                      <option key={cat.id} value={cat.name}>
+                        {cat.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -459,6 +482,19 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
                     value={duration}
                     onChange={(e) => setDuration(e.target.value)}
                     placeholder="05:00"
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-zinc-300">
+                    Custom Ad Link Override
+                  </label>
+                  <input
+                    type="url"
+                    value={customAdLink}
+                    onChange={(e) => setCustomAdLink(e.target.value)}
+                    placeholder="Optional"
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
                   />
                 </div>
@@ -494,34 +530,6 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
                 </label>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-300">
-                    Main Video URL
-                  </label>
-                  <input
-                    type="url"
-                    value={mainVideoUrl}
-                    onChange={(e) => setMainVideoUrl(e.target.value)}
-                    placeholder="https://..."
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-rose-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-300">
-                    Custom Ad Link Override (optional)
-                  </label>
-                  <input
-                    type="url"
-                    value={customAdLink}
-                    onChange={(e) => setCustomAdLink(e.target.value)}
-                    placeholder="Overrides global rotating ads"
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-rose-500"
-                  />
-                </div>
-              </div>
-
               <div>
                 <label className="mb-1 block text-xs font-medium text-zinc-300">
                   Description
@@ -530,7 +538,7 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
                   rows={2}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-rose-500"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
                 />
               </div>
 
@@ -545,79 +553,95 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-xl bg-rose-500 px-5 py-2 text-xs font-semibold text-white hover:bg-rose-600 disabled:opacity-60"
+                  className="rounded-xl bg-amber-500 px-5 py-2 text-xs font-bold text-black hover:bg-amber-400 disabled:opacity-60"
                 >
                   {saving ? 'Saving...' : isCreating ? 'Create & Add Parts' : 'Save Changes'}
                 </button>
               </div>
             </form>
 
-            {/* Sub-Videos Section (only when editing an existing video) */}
+            {/* Sub-Videos Section */}
             {editingVideo && (
-              <div className="mt-6 border-t border-zinc-800 pt-5">
+              <div className="mt-6 border-t border-white/10 pt-5">
                 <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
-                  <Layers className="h-4 w-4 text-rose-400" />
-                  Sub-Videos / Parts ({subVideos.length})
+                  <Layers className="h-4 w-4 text-amber-400" />
+                  Stacked Video Parts ({subVideos.length})
                 </h4>
 
-                {/* Add Sub-Video Form */}
-                <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 sm:grid-cols-2">
-                  <input
-                    type="text"
-                    value={subTitle}
-                    onChange={(e) => setSubTitle(e.target.value)}
-                    placeholder="Part title (e.g. Part 1)"
-                    className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white outline-none focus:border-rose-500"
-                  />
-                  <input
-                    type="url"
-                    value={subUrl}
-                    onChange={(e) => setSubUrl(e.target.value)}
-                    placeholder="Video URL *"
-                    className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white outline-none focus:border-rose-500"
-                  />
-                  <select
-                    value={subType}
-                    onChange={(e) => setSubType(e.target.value as VideoType)}
-                    className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white outline-none focus:border-rose-500"
-                  >
-                    <option value="embed">Iframe Embed</option>
-                    <option value="direct">Direct MP4/M3U8</option>
-                    <option value="external">External Link</option>
-                  </select>
+                <div className="space-y-2.5 rounded-xl border border-white/10 bg-zinc-950/70 p-3">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={subTitle}
+                      onChange={(e) => setSubTitle(e.target.value)}
+                      placeholder="Part title (e.g. Part 1)"
+                      className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white outline-none focus:border-amber-500"
+                    />
+                    <select
+                      value={subType}
+                      onChange={(e) => setSubType(e.target.value as VideoType)}
+                      className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white outline-none focus:border-amber-500"
+                    >
+                      <option value="embed">Iframe / Google Drive Embed</option>
+                      <option value="direct">Direct MP4/WebM/M3U8</option>
+                      <option value="external">External Link</option>
+                    </select>
+                  </div>
+
+                  {/* Video URL + Direct Video Upload */}
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      value={subUrl}
+                      onChange={(e) => setSubUrl(e.target.value)}
+                      placeholder="Video URL or Google Drive link *"
+                      className="flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white outline-none focus:border-amber-500"
+                    />
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-700">
+                      <Film className="h-3.5 w-3.5 text-amber-400" />
+                      {uploadingSubVideo ? 'Uploading...' : 'Upload Video'}
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm,video/*"
+                        onChange={handleSubVideoFileUpload}
+                        disabled={uploadingSubVideo}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
                   <div className="flex gap-2">
                     <input
                       type="url"
                       value={subThumb}
                       onChange={(e) => setSubThumb(e.target.value)}
-                      placeholder="Thumbnail URL (optional)"
-                      className="flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white outline-none focus:border-rose-500"
+                      placeholder="Part Thumbnail URL (optional)"
+                      className="flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white outline-none focus:border-amber-500"
                     />
                     <button
                       type="button"
                       disabled={addingSub || !subTitle.trim() || !subUrl.trim()}
                       onClick={handleAddSubVideo}
-                      className="inline-flex items-center gap-1 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-600 disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-bold text-black hover:bg-amber-400 disabled:opacity-50"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      Add
+                      Add Part
                     </button>
                   </div>
                 </div>
 
-                {/* Sub-Videos List */}
                 {subVideos.length > 0 && (
                   <ul className="mt-3 space-y-2">
                     {subVideos.map((sub, idx) => (
                       <li
                         key={sub.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs"
+                        className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs"
                       >
                         <div className="min-w-0 flex-1">
                           <span className="font-semibold text-white">
                             {idx + 1}. {sub.title}
                           </span>
-                          <span className="ml-2 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
+                          <span className="ml-2 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-amber-400">
                             {sub.video_type}
                           </span>
                           <p className="truncate text-[11px] text-zinc-500">{sub.video_url}</p>

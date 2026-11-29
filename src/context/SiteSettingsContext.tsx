@@ -10,6 +10,7 @@ const DEFAULT_SETTINGS: SiteSettings = {
   clicks_required_main: 1,
   clicks_required_sub: 1,
   ad_cooldown_minutes: 10,
+  ad_cooldown_seconds: 30,
   header_ad_script: null,
   updated_at: new Date().toISOString(),
 };
