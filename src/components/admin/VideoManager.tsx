@@ -40,6 +40,9 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
   const [mainVideoUrl, setMainVideoUrl] = useState('');
   const [videoType, setVideoType] = useState<VideoType>('embed');
   const [customAdLink, setCustomAdLink] = useState('');
+  const [duration, setDuration] = useState('05:00');
+  const [isFeatured, setIsFeatured] = useState(false);
+  const [isFresh, setIsFresh] = useState(true);
   const [isPublished, setIsPublished] = useState(true);
   const [uploadingThumb, setUploadingThumb] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -64,6 +67,9 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
     setMainVideoUrl('');
     setVideoType('embed');
     setCustomAdLink('');
+    setDuration('05:00');
+    setIsFeatured(false);
+    setIsFresh(true);
     setIsPublished(true);
     setSubVideos([]);
     setFormError(null);
@@ -80,6 +86,9 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
     setMainVideoUrl(video.main_video_url ?? '');
     setVideoType(video.video_type);
     setCustomAdLink(video.custom_ad_link ?? '');
+    setDuration(video.duration || '05:00');
+    setIsFeatured(Boolean(video.is_featured));
+    setIsFresh(video.is_fresh ?? true);
     setIsPublished(video.is_published);
     setFormError(null);
 
@@ -134,6 +143,9 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
       main_video_url: mainVideoUrl.trim() || null,
       video_type: videoType,
       custom_ad_link: customAdLink.trim() || null,
+      duration: duration.trim() || '05:00',
+      is_featured: isFeatured,
+      is_fresh: isFresh,
       is_published: isPublished,
     };
 
@@ -438,17 +450,48 @@ export function VideoManager({ videos, onRefresh }: VideoManagerProps) {
                   </select>
                 </div>
 
-                <div className="flex items-end pb-2">
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-300">
-                    <input
-                      type="checkbox"
-                      checked={isPublished}
-                      onChange={(e) => setIsPublished(e.target.checked)}
-                      className="h-4 w-4 rounded accent-rose-500"
-                    />
-                    Published
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-zinc-300">
+                    Duration
                   </label>
+                  <input
+                    type="text"
+                    value={duration}
+                    onChange={(e) => setDuration(e.target.value)}
+                    placeholder="05:00"
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500"
+                  />
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-5 pt-1">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={isPublished}
+                    onChange={(e) => setIsPublished(e.target.checked)}
+                    className="h-4 w-4 rounded accent-amber-500"
+                  />
+                  Published
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={isFeatured}
+                    onChange={(e) => setIsFeatured(e.target.checked)}
+                    className="h-4 w-4 rounded accent-amber-500"
+                  />
+                  Featured (Hero #1)
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={isFresh}
+                    onChange={(e) => setIsFresh(e.target.checked)}
+                    className="h-4 w-4 rounded accent-amber-500"
+                  />
+                  Fresh in 24h
+                </label>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

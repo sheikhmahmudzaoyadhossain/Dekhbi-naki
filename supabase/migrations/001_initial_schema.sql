@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS public.videos (
   main_video_url text,
   video_type text NOT NULL DEFAULT 'embed' CHECK (video_type IN ('embed', 'direct', 'external')),
   custom_ad_link text,
+  duration text NOT NULL DEFAULT '05:00',
+  is_featured boolean NOT NULL DEFAULT false,
+  is_fresh boolean NOT NULL DEFAULT true,
   views_count int NOT NULL DEFAULT 0,
   is_published boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now()

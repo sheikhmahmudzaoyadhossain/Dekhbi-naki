@@ -22,6 +22,9 @@ export interface Video {
   main_video_url: string | null;
   video_type: VideoType;
   custom_ad_link: string | null;
+  duration: string;
+  is_featured: boolean;
+  is_fresh: boolean;
   views_count: number;
   is_published: boolean;
   created_at: string;
