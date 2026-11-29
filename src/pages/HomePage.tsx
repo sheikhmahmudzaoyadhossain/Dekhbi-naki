@@ -14,6 +14,11 @@ import {
 import { supabase } from '../lib/supabase';
 import type { VideoWithSubCount } from '../types/database';
 import { Header } from '../components/Header';
+import {
+  HomepageFloatingScripts,
+  HomepageNativeBanner,
+  HomepageSideAndDisplayBanners,
+} from '../components/HomepageAds';
 import { VideoCard } from '../components/VideoCard';
 import { useAdGate } from '../hooks/useAdGate';
 
@@ -171,6 +176,9 @@ export function HomePage() {
         onFilterSelect={handleFilterSelect}
       />
 
+      {/* Homepage-Only Floating / Popunder / Social Bar Ad Scripts */}
+      <HomepageFloatingScripts />
+
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6">
         {/* 1. Weekly Highlights Hero */}
         {!loading && featuredVideo && !searchQuery && (
@@ -296,6 +304,9 @@ export function HomePage() {
           </section>
         )}
 
+        {/* Dedicated Centered Native Banner Slot (between Fresh in 24 Hours and Trending Now) */}
+        <HomepageNativeBanner />
+
         {/* 4. Trending Now Grid (4-col desktop / 2-col mobile) + Numbered Pagination */}
         <section>
           <div className="mb-4 flex items-center gap-2">
@@ -392,6 +403,9 @@ export function HomePage() {
             </>
           )}
         </section>
+
+        {/* Side / Display Banners (Desktop side rails + mobile non-overlapping footer slot) */}
+        <HomepageSideAndDisplayBanners />
       </main>
 
       {/* Click-Gate Toast Notification */}

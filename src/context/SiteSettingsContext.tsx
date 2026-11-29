@@ -12,6 +12,11 @@ const DEFAULT_SETTINGS: SiteSettings = {
   ad_cooldown_minutes: 10,
   ad_cooldown_seconds: 30,
   header_ad_script: null,
+  ad_popunder_code: null,
+  ad_social_bar_code: null,
+  ad_native_banner_code: null,
+  ad_sidebar_banner_code: null,
+  ad_smartlink_url: null,
   updated_at: new Date().toISOString(),
 };
 

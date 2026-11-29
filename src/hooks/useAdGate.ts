@@ -4,9 +4,12 @@ import { useSiteSettings } from '../context/SiteSettingsContext';
 
 const STORAGE_KEY = 'dn_ad_gate_v1';
 const ROTATION_KEY = 'dn_ad_rotation_idx';
+// Keep an unlocked video unlocked for at least 30 minutes during the viewing session
+const MIN_SESSION_UNLOCK_MS = 30 * 60 * 1000;
 
 interface GateRecord {
   clicks: number;
+  lastClickAt: number;
   unlockedUntil: number;
 }
 
@@ -25,11 +28,14 @@ function readStore(): GateStore {
 
 function writeStore(store: GateStore): void {
   try {
-    // Prune expired entries occasionally to keep localStorage clean
     const now = Date.now();
     const cleaned: GateStore = {};
     for (const [k, v] of Object.entries(store)) {
-      if (v && typeof v.unlockedUntil === 'number' && (v.unlockedUntil === 0 || v.unlockedUntil > now)) {
+      if (
+        v &&
+        typeof v.clicks === 'number' &&
+        (v.unlockedUntil === 0 || v.unlockedUntil > now)
+      ) {
         cleaned[k] = v;
       }
     }
@@ -90,12 +96,13 @@ export function useAdGate() {
         return { unlocked: false, clicksDone: 0, clicksRequired };
       }
 
-      if (record.unlockedUntil > 0 && now < record.unlockedUntil && record.clicks >= clicksRequired) {
+      // If unlocked for this viewing session, stay unlocked even after short ad_cooldown_seconds
+      if (record.clicks >= clicksRequired && (record.unlockedUntil === 0 || now < record.unlockedUntil)) {
         return { unlocked: true, clicksDone: record.clicks, clicksRequired };
       }
 
+      // Session unlock expired
       if (record.unlockedUntil > 0 && now >= record.unlockedUntil) {
-        // Cooldown expired
         return { unlocked: false, clicksDone: 0, clicksRequired };
       }
 
@@ -125,7 +132,7 @@ export function useAdGate() {
       const now = Date.now();
       let record: GateRecord | undefined = store[key];
 
-      // Reset if cooldown expired
+      // Reset only if the full viewing session unlock expired
       if (record && record.unlockedUntil > 0 && now >= record.unlockedUntil) {
         record = undefined;
       }
@@ -134,7 +141,7 @@ export function useAdGate() {
       const isCurrentlyUnlocked =
         Boolean(record) &&
         currentClicks >= clicksRequired &&
-        record!.unlockedUntil > now;
+        (record!.unlockedUntil === 0 || record!.unlockedUntil > now);
 
       if (isCurrentlyUnlocked) {
         return { unlocked: true, clicksDone: currentClicks, clicksRequired };
@@ -143,9 +150,12 @@ export function useAdGate() {
       // Not unlocked yet -> increment click, open ad in new tab, log analytics
       const nextClicks = currentClicks + 1;
       const cooldownMs = Math.max(1, settings.ad_cooldown_seconds || 30) * 1000;
+      const sessionUnlockMs = Math.max(MIN_SESSION_UNLOCK_MS, cooldownMs);
+
       store[key] = {
         clicks: nextClicks,
-        unlockedUntil: nextClicks >= clicksRequired ? now + cooldownMs : 0,
+        lastClickAt: now,
+        unlockedUntil: nextClicks >= clicksRequired ? now + sessionUnlockMs : 0,
       };
       writeStore(store);
       setTick((t) => t + 1);

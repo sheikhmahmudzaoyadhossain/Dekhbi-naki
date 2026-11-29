@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Clock,
@@ -51,12 +51,15 @@ export function Header({
   const { settings } = useSiteSettings();
   const navigate = useNavigate();
   const location = useLocation();
-  const adContainerRef = useRef<HTMLDivElement>(null);
-
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDoc>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [logoError, setLogoError] = useState(false);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [settings.logo_url]);
 
   useEffect(() => {
     let active = true;
@@ -73,19 +76,6 @@ export function Header({
       subscription.unsubscribe();
     };
   }, []);
-
-  useEffect(() => {
-    const container = adContainerRef.current;
-    if (!container) return;
-    container.innerHTML = '';
-
-    if (!settings.header_ad_script?.trim()) return;
-
-    const range = document.createRange();
-    range.selectNode(container);
-    const fragment = range.createContextualFragment(settings.header_ad_script);
-    container.appendChild(fragment);
-  }, [settings.header_ad_script]);
 
   const handleSearchInput = (value: string) => {
     if (onSearchChange) {
@@ -136,11 +126,12 @@ export function Header({
               onClick={() => onFilterSelect?.('all')}
               className="flex items-center gap-2.5 text-white transition-opacity hover:opacity-90"
             >
-              {settings.logo_url ? (
+              {settings.logo_url && !logoError ? (
                 <img
                   src={settings.logo_url}
                   alt={settings.site_name}
-                  className="h-8 w-8 rounded-lg object-cover ring-1 ring-amber-500/40"
+                  onError={() => setLogoError(true)}
+                  className="h-8 w-auto max-w-[140px] rounded-lg object-contain sm:h-9"
                 />
               ) : (
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-black shadow-lg shadow-amber-500/25">
@@ -227,16 +218,6 @@ export function Header({
           </div>
         )}
       </header>
-
-      {/* Optional Header Banner Ad Slot */}
-      {settings.header_ad_script?.trim() && (
-        <div className="border-b border-white/5 bg-[#0a0a0c] py-2">
-          <div
-            ref={adContainerRef}
-            className="mx-auto flex max-w-7xl items-center justify-center px-4 text-center"
-          />
-        </div>
-      )}
 
       {/* Slide-out Navigation Drawer */}
       <div

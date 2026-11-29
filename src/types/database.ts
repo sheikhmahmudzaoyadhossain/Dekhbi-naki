@@ -10,6 +10,11 @@ export interface SiteSettings {
   ad_cooldown_minutes: number;
   ad_cooldown_seconds: number;
   header_ad_script: string | null;
+  ad_popunder_code: string | null;
+  ad_social_bar_code: string | null;
+  ad_native_banner_code: string | null;
+  ad_sidebar_banner_code: string | null;
+  ad_smartlink_url: string | null;
   updated_at: string;
 }
 

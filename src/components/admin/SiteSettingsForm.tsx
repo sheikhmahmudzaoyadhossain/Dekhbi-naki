@@ -1,18 +1,28 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Check, Plus, Save, Trash2 } from 'lucide-react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Check, Megaphone, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { uploadMediaFile } from '../../lib/storageUpload';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
 
 export function SiteSettingsForm() {
   const { settings, refreshSettings } = useSiteSettings();
   const [siteName, setSiteName] = useState(settings.site_name);
   const [logoUrl, setLogoUrl] = useState(settings.logo_url ?? '');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+
   const [adLinks, setAdLinks] = useState<string[]>(settings.ad_direct_links);
   const [newAdLink, setNewAdLink] = useState('');
   const [clicksMain, setClicksMain] = useState(settings.clicks_required_main);
   const [clicksSub, setClicksSub] = useState(settings.clicks_required_sub);
   const [cooldownSeconds, setCooldownSeconds] = useState(settings.ad_cooldown_seconds);
-  const [headerAdScript, setHeaderAdScript] = useState(settings.header_ad_script ?? '');
+
+  // Homepage-Only Ad Units (All Optional)
+  const [popunderCode, setPopunderCode] = useState(settings.ad_popunder_code ?? '');
+  const [socialBarCode, setSocialBarCode] = useState(settings.ad_social_bar_code ?? '');
+  const [nativeBannerCode, setNativeBannerCode] = useState(settings.ad_native_banner_code ?? '');
+  const [sidebarBannerCode, setSidebarBannerCode] = useState(settings.ad_sidebar_banner_code ?? '');
+  const [smartlinkUrl, setSmartlinkUrl] = useState(settings.ad_smartlink_url ?? '');
+
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -24,8 +34,31 @@ export function SiteSettingsForm() {
     setClicksMain(settings.clicks_required_main);
     setClicksSub(settings.clicks_required_sub);
     setCooldownSeconds(settings.ad_cooldown_seconds);
-    setHeaderAdScript(settings.header_ad_script ?? '');
+    setPopunderCode(settings.ad_popunder_code ?? '');
+    setSocialBarCode(settings.ad_social_bar_code ?? '');
+    setNativeBannerCode(settings.ad_native_banner_code ?? '');
+    setSidebarBannerCode(settings.ad_sidebar_banner_code ?? '');
+    setSmartlinkUrl(settings.ad_smartlink_url ?? '');
   }, [settings]);
+
+  const handleLogoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLogo(true);
+    setErrorMsg(null);
+
+    try {
+      const publicUrl = await uploadMediaFile(file, 'logos');
+      setLogoUrl(publicUrl);
+    } catch (err) {
+      setErrorMsg(
+        `Logo upload failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setUploadingLogo(false);
+      e.target.value = '';
+    }
+  };
 
   const handleAddLink = () => {
     const trimmed = newAdLink.trim();
@@ -55,7 +88,11 @@ export function SiteSettingsForm() {
           clicks_required_main: Math.max(0, Number(clicksMain) || 0),
           clicks_required_sub: Math.max(0, Number(clicksSub) || 0),
           ad_cooldown_seconds: Math.max(1, Math.floor(Number(cooldownSeconds) || 30)),
-          header_ad_script: headerAdScript.trim() || null,
+          ad_popunder_code: popunderCode.trim() || null,
+          ad_social_bar_code: socialBarCode.trim() || null,
+          ad_native_banner_code: nativeBannerCode.trim() || null,
+          ad_sidebar_banner_code: sidebarBannerCode.trim() || null,
+          ad_smartlink_url: smartlinkUrl.trim() || null,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'id' }
@@ -74,7 +111,7 @@ export function SiteSettingsForm() {
   return (
     <form
       onSubmit={handleSave}
-      className="space-y-6 rounded-2xl border border-zinc-800 bg-[#18181b] p-6"
+      className="space-y-6 rounded-2xl border border-white/10 bg-[#141418] p-6"
     >
       <div>
         <h2 className="text-lg font-bold text-white">Site & Click-Gate Ad Settings</h2>
@@ -106,7 +143,7 @@ export function SiteSettingsForm() {
             required
             value={siteName}
             onChange={(e) => setSiteName(e.target.value)}
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-rose-500"
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
           />
         </div>
 
@@ -114,13 +151,26 @@ export function SiteSettingsForm() {
           <label className="mb-1.5 block text-xs font-medium text-zinc-300">
             Logo URL (optional)
           </label>
-          <input
-            type="url"
-            value={logoUrl}
-            onChange={(e) => setLogoUrl(e.target.value)}
-            placeholder="https://..."
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-rose-500"
-          />
+          <div className="flex gap-2">
+            <input
+              type="url"
+              value={logoUrl}
+              onChange={(e) => setLogoUrl(e.target.value)}
+              placeholder="https://..."
+              className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
+            />
+            <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-zinc-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-700">
+              <Upload className="h-3.5 w-3.5 text-amber-400" />
+              {uploadingLogo ? 'Uploading...' : 'Upload Logo'}
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleLogoUpload}
+                disabled={uploadingLogo}
+                className="hidden"
+              />
+            </label>
+          </div>
         </div>
       </div>
 
@@ -135,7 +185,7 @@ export function SiteSettingsForm() {
             min={0}
             value={clicksMain}
             onChange={(e) => setClicksMain(Number(e.target.value))}
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-rose-500"
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
           />
         </div>
 
@@ -148,7 +198,7 @@ export function SiteSettingsForm() {
             min={0}
             value={clicksSub}
             onChange={(e) => setClicksSub(Number(e.target.value))}
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-rose-500"
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
           />
         </div>
 
@@ -179,7 +229,7 @@ export function SiteSettingsForm() {
             value={newAdLink}
             onChange={(e) => setNewAdLink(e.target.value)}
             placeholder="https://ad-network.com/direct-link..."
-            className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-rose-500"
+            className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
           />
           <button
             type="button"
@@ -217,25 +267,93 @@ export function SiteSettingsForm() {
         )}
       </div>
 
-      {/* Optional Header Banner Ad Script */}
-      <div>
-        <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-          Header Banner Ad HTML/JS (optional)
-        </label>
-        <textarea
-          rows={3}
-          value={headerAdScript}
-          onChange={(e) => setHeaderAdScript(e.target.value)}
-          placeholder="<!-- Paste banner ad HTML or script tag here -->"
-          className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 font-mono text-xs text-zinc-200 outline-none focus:border-rose-500"
-        />
+      {/* Homepage-Only Ad Units (All Optional) */}
+      <div className="space-y-4 rounded-2xl border border-white/10 bg-zinc-950/60 p-4 sm:p-5">
+        <div className="flex items-center gap-2">
+          <Megaphone className="h-4 w-4 text-amber-400" />
+          <div>
+            <h3 className="text-sm font-bold text-white">
+              Homepage-Only Ad Units (All Optional)
+            </h3>
+            <p className="text-[11px] text-zinc-400">
+              Rendered strictly on the Homepage (/) and automatically cleaned up on /video/:slug.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
+              Popunder Script (HTML/JS)
+            </label>
+            <textarea
+              rows={3}
+              value={popunderCode}
+              onChange={(e) => setPopunderCode(e.target.value)}
+              placeholder="<script>...</script>"
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none focus:border-amber-500"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
+              Social Bar / Mobile Floating Popup Script (HTML/JS)
+            </label>
+            <textarea
+              rows={3}
+              value={socialBarCode}
+              onChange={(e) => setSocialBarCode(e.target.value)}
+              placeholder="<script>...</script>"
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none focus:border-amber-500"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
+              Native Banner Script (HTML/JS)
+            </label>
+            <textarea
+              rows={3}
+              value={nativeBannerCode}
+              onChange={(e) => setNativeBannerCode(e.target.value)}
+              placeholder="<!-- Native banner container & script -->"
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none focus:border-amber-500"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
+              Side / Display Banner Script (HTML/JS)
+            </label>
+            <textarea
+              rows={3}
+              value={sidebarBannerCode}
+              onChange={(e) => setSidebarBannerCode(e.target.value)}
+              placeholder="<!-- Sidebar / display banner script -->"
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none focus:border-amber-500"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-zinc-300">
+            Smartlink URL (optional)
+          </label>
+          <input
+            type="url"
+            value={smartlinkUrl}
+            onChange={(e) => setSmartlinkUrl(e.target.value)}
+            placeholder="https://..."
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
+          />
+        </div>
       </div>
 
       <div className="flex justify-end">
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-rose-500/20 hover:bg-rose-600 disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-black shadow-lg shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60"
         >
           <Save className="h-4 w-4" />
           {saving ? 'Saving...' : 'Save Settings'}
