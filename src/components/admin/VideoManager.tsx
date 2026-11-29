@@ -12,7 +12,11 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { uploadMediaFile } from '../../lib/storageUpload';
+import {
+  deleteFileFromR2,
+  mirrorExternalUrlToR2,
+  uploadMediaFile,
+} from '../../lib/storageUpload';
 import type {
   Category,
   SubVideo,
@@ -52,6 +56,7 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
   const [isFresh, setIsFresh] = useState(true);
   const [isPublished, setIsPublished] = useState(true);
   const [uploadingThumb, setUploadingThumb] = useState(false);
+  const [mirroringVideo, setMirroringVideo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -62,6 +67,7 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
   const [subType, setSubType] = useState<VideoType>('embed');
   const [subThumb, setSubThumb] = useState('');
   const [uploadingSubVideo, setUploadingSubVideo] = useState(false);
+  const [mirroringSub, setMirroringSub] = useState(false);
   const [addingSub, setAddingSub] = useState(false);
 
   const defaultCat = categories[0]?.name || 'General';
@@ -155,13 +161,21 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
   const handleSaveVideo = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setMirroringVideo(true);
     setFormError(null);
+
+    const mirroredThumbUrl = await mirrorExternalUrlToR2(
+      thumbnailUrl.trim(),
+      'thumbnails'
+    );
+    setThumbnailUrl(mirroredThumbUrl);
+    setMirroringVideo(false);
 
     const finalSlug = slug.trim() || slugify(title) || `video-${Date.now()}`;
     const payload = {
       title: title.trim(),
       slug: finalSlug,
-      thumbnail_url: thumbnailUrl.trim(),
+      thumbnail_url: mirroredThumbUrl,
       category: category.trim() || 'General',
       description: description.trim() || null,
       main_video_url: null,
@@ -202,6 +216,21 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
 
   const handleDeleteVideo = async (video: Video) => {
     if (!window.confirm(`Delete "${video.title}" and all its sub-videos?`)) return;
+
+    // Fetch all associated sub_videos to clean up R2 objects permanently
+    const { data: subsData } = await supabase
+      .from('sub_videos')
+      .select('video_url, thumbnail_url')
+      .eq('video_id', video.id);
+
+    const urlsToDelete: (string | null | undefined)[] = [video.thumbnail_url];
+    if (subsData) {
+      for (const s of subsData) {
+        urlsToDelete.push(s.video_url, s.thumbnail_url);
+      }
+    }
+    await Promise.all(urlsToDelete.map((u) => deleteFileFromR2(u)));
+
     const { error } = await supabase.from('videos').delete().eq('id', video.id);
     if (!error) {
       await onRefresh();
@@ -211,6 +240,15 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
   const handleAddSubVideo = async () => {
     if (!editingVideo || !subTitle.trim() || !subUrl.trim()) return;
     setAddingSub(true);
+    setMirroringSub(true);
+
+    const mirroredSubUrl = await mirrorExternalUrlToR2(subUrl.trim(), 'videos');
+    const mirroredSubThumb = subThumb.trim()
+      ? await mirrorExternalUrlToR2(subThumb.trim(), 'thumbnails')
+      : null;
+
+    setMirroringSub(false);
+
     const nextOrder =
       subVideos.length > 0
         ? Math.max(...subVideos.map((s) => s.sort_order)) + 1
@@ -221,9 +259,9 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
       .insert({
         video_id: editingVideo.id,
         title: subTitle.trim(),
-        video_url: subUrl.trim(),
+        video_url: mirroredSubUrl,
         video_type: subType,
-        thumbnail_url: subThumb.trim() || null,
+        thumbnail_url: mirroredSubThumb,
         sort_order: nextOrder,
       })
       .select('*')
@@ -241,10 +279,15 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
     setAddingSub(false);
   };
 
-  const handleDeleteSubVideo = async (subId: string) => {
-    const { error } = await supabase.from('sub_videos').delete().eq('id', subId);
+  const handleDeleteSubVideo = async (sub: SubVideo) => {
+    await Promise.all([
+      deleteFileFromR2(sub.video_url),
+      deleteFileFromR2(sub.thumbnail_url),
+    ]);
+
+    const { error } = await supabase.from('sub_videos').delete().eq('id', sub.id);
     if (!error) {
-      setSubVideos((prev) => prev.filter((s) => s.id !== subId));
+      setSubVideos((prev) => prev.filter((s) => s.id !== sub.id));
       await onRefresh();
     }
   };
@@ -555,7 +598,13 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
                   disabled={saving}
                   className="rounded-xl bg-amber-500 px-5 py-2 text-xs font-bold text-black hover:bg-amber-400 disabled:opacity-60"
                 >
-                  {saving ? 'Saving...' : isCreating ? 'Create & Add Parts' : 'Save Changes'}
+                  {mirroringVideo
+                    ? 'Mirroring to R2...'
+                    : saving
+                    ? 'Saving...'
+                    : isCreating
+                    ? 'Create & Add Parts'
+                    : 'Save Changes'}
                 </button>
               </div>
             </form>
@@ -625,7 +674,11 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
                       className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-bold text-black hover:bg-amber-400 disabled:opacity-50"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      Add Part
+                      {mirroringSub
+                        ? 'Mirroring to R2...'
+                        : addingSub
+                        ? 'Adding...'
+                        : 'Add Part'}
                     </button>
                   </div>
                 </div>
@@ -667,7 +720,7 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteSubVideo(sub.id)}
+                            onClick={() => handleDeleteSubVideo(sub)}
                             className="rounded p-1 text-zinc-500 hover:bg-red-500/10 hover:text-red-400"
                             title="Delete part"
                           >

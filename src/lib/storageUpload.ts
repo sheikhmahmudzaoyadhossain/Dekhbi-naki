@@ -1,8 +1,110 @@
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { supabase } from './supabase';
 import type { R2Settings } from '../types/database';
 
 export type UploadFolder = 'thumbnails' | 'videos' | 'logos';
+
+interface ConfiguredR2 {
+  bucket: string;
+  basePublicUrl: string;
+  client: S3Client;
+}
+
+const GOOGLE_DRIVE_HOSTS = [
+  'drive.google.com',
+  'docs.google.com',
+  'googleusercontent.com',
+];
+
+const MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/svg+xml': 'svg',
+  'image/avif': 'avif',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/ogg': 'ogv',
+  'video/quicktime': 'mov',
+  'application/x-mpegurl': 'm3u8',
+  'application/vnd.apple.mpegurl': 'm3u8',
+};
+
+function isGoogleDriveUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return GOOGLE_DRIVE_HOSTS.some(
+      (domain) => host === domain || host.endsWith(`.${domain}`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function inferExtension(
+  contentType: string | null,
+  rawUrl: string,
+  folder: 'thumbnails' | 'videos'
+): string {
+  if (contentType) {
+    const mime = contentType.split(';')[0].trim().toLowerCase();
+    if (MIME_TO_EXT[mime]) {
+      return MIME_TO_EXT[mime];
+    }
+  }
+
+  try {
+    const pathname = new URL(rawUrl).pathname;
+    const lastSeg = pathname.split('/').pop() || '';
+    const extMatch = lastSeg.match(/\.([a-zA-Z0-9]{2,5})$/);
+    if (extMatch?.[1]) {
+      return extMatch[1].toLowerCase();
+    }
+  } catch {
+    // Ignore URL parse error
+  }
+
+  return folder === 'videos' ? 'mp4' : 'jpg';
+}
+
+async function getConfiguredR2(): Promise<ConfiguredR2 | null> {
+  const { data: r2Data } = await supabase
+    .from('r2_settings')
+    .select('*')
+    .eq('id', 1)
+    .maybeSingle();
+
+  const r2 = r2Data as R2Settings | null;
+
+  if (
+    !r2 ||
+    !r2.enabled ||
+    !r2.account_id?.trim() ||
+    !r2.access_key_id?.trim() ||
+    !r2.secret_access_key?.trim() ||
+    !r2.bucket_name?.trim() ||
+    !r2.public_url?.trim()
+  ) {
+    return null;
+  }
+
+  const client = new S3Client({
+    region: 'auto',
+    endpoint: `https://${r2.account_id.trim()}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId: r2.access_key_id.trim(),
+      secretAccessKey: r2.secret_access_key.trim(),
+    },
+  });
+
+  return {
+    bucket: r2.bucket_name.trim(),
+    basePublicUrl: r2.public_url.trim().replace(/\/$/, ''),
+    client,
+  };
+}
 
 /**
  * Uploads a file to Cloudflare R2 if enabled and configured in `r2_settings`,
@@ -16,49 +118,24 @@ export async function uploadMediaFile(
   const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const fileKey = `${folder}/${fileName}`;
 
-  // 1. Check private admin-only r2_settings
-  const { data: r2Data } = await supabase
-    .from('r2_settings')
-    .select('*')
-    .eq('id', 1)
-    .maybeSingle();
+  const configuredR2 = await getConfiguredR2();
 
-  const r2 = r2Data as R2Settings | null;
-
-  if (
-    r2 &&
-    r2.enabled &&
-    r2.account_id?.trim() &&
-    r2.access_key_id?.trim() &&
-    r2.secret_access_key?.trim() &&
-    r2.bucket_name?.trim() &&
-    r2.public_url?.trim()
-  ) {
-    const client = new S3Client({
-      region: 'auto',
-      endpoint: `https://${r2.account_id.trim()}.r2.cloudflarestorage.com`,
-      credentials: {
-        accessKeyId: r2.access_key_id.trim(),
-        secretAccessKey: r2.secret_access_key.trim(),
-      },
-    });
-
+  if (configuredR2) {
     const body = new Uint8Array(await file.arrayBuffer());
 
-    await client.send(
+    await configuredR2.client.send(
       new PutObjectCommand({
-        Bucket: r2.bucket_name.trim(),
+        Bucket: configuredR2.bucket,
         Key: fileKey,
         Body: body,
         ContentType: file.type || 'application/octet-stream',
       })
     );
 
-    const basePublicUrl = r2.public_url.trim().replace(/\/$/, '');
-    return `${basePublicUrl}/${fileKey}`;
+    return `${configuredR2.basePublicUrl}/${fileKey}`;
   }
 
-  // 2. Fallback to Supabase Storage
+  // Fallback to Supabase Storage
   const bucket = folder === 'videos' ? 'videos' : 'thumbnails';
   const storagePath = folder === 'logos' ? `logos/${fileName}` : fileName;
 
@@ -79,4 +156,114 @@ export async function uploadMediaFile(
     .getPublicUrl(storagePath);
 
   return publicData.publicUrl;
+}
+
+/**
+ * Mirrors an external image or video URL to Cloudflare R2 via /api/proxy-media
+ * (falling back to direct fetch locally). Skips empty URLs, disabled R2,
+ * Google Drive links, and URLs already hosted on the configured R2 public_url.
+ */
+export async function mirrorExternalUrlToR2(
+  url: string,
+  folder: 'thumbnails' | 'videos'
+): Promise<string> {
+  const trimmed = url.trim();
+  if (!trimmed) return url;
+
+  try {
+    const configuredR2 = await getConfiguredR2();
+    if (!configuredR2) return trimmed;
+
+    if (isGoogleDriveUrl(trimmed)) {
+      return trimmed;
+    }
+
+    if (trimmed.startsWith(configuredR2.basePublicUrl)) {
+      return trimmed;
+    }
+
+    // Try Cloudflare Pages Function proxy first to bypass CORS
+    let response: Response | null = null;
+    try {
+      const proxyRes = await fetch(
+        `/api/proxy-media?url=${encodeURIComponent(trimmed)}`
+      );
+      const proxyType = proxyRes.headers.get('content-type') || '';
+      if (proxyRes.ok && !proxyType.includes('text/html')) {
+        response = proxyRes;
+      }
+    } catch {
+      // Proxy unavailable (e.g. local Vite dev without Pages Functions)
+    }
+
+    if (!response) {
+      const directRes = await fetch(trimmed);
+      if (directRes.ok) {
+        response = directRes;
+      }
+    }
+
+    if (!response) {
+      console.warn(`Unable to fetch remote media for R2 mirroring: ${trimmed}`);
+      return trimmed;
+    }
+
+    const contentType = response.headers.get('content-type');
+    const ext = inferExtension(contentType, trimmed, folder);
+    const fileKey = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const body = new Uint8Array(await response.arrayBuffer());
+
+    await configuredR2.client.send(
+      new PutObjectCommand({
+        Bucket: configuredR2.bucket,
+        Key: fileKey,
+        Body: body,
+        ContentType: contentType || (folder === 'videos' ? 'video/mp4' : 'image/jpeg'),
+      })
+    );
+
+    return `${configuredR2.basePublicUrl}/${fileKey}`;
+  } catch (err) {
+    console.warn('R2 mirroring failed, falling back to original URL:', err);
+    return trimmed;
+  }
+}
+
+/**
+ * Permanently deletes an object from Cloudflare R2 if R2 is enabled and the URL
+ * belongs to the configured R2 public_url. Silently ignores non-R2 URLs.
+ */
+export async function deleteFileFromR2(
+  fileUrl: string | null | undefined
+): Promise<void> {
+  const trimmed = fileUrl?.trim();
+  if (!trimmed) return;
+
+  try {
+    const configuredR2 = await getConfiguredR2();
+    if (!configuredR2) return;
+
+    if (!trimmed.startsWith(configuredR2.basePublicUrl)) {
+      return;
+    }
+
+    const rawKey = trimmed
+      .slice(configuredR2.basePublicUrl.length)
+      .split('?')[0]
+      .split('#')[0]
+      .replace(/^\/+/, '');
+
+    if (!rawKey) return;
+
+    const key = decodeURIComponent(rawKey);
+
+    await configuredR2.client.send(
+      new DeleteObjectCommand({
+        Bucket: configuredR2.bucket,
+        Key: key,
+      })
+    );
+  } catch (err) {
+    console.warn('Failed to delete object from R2:', err);
+  }
 }
