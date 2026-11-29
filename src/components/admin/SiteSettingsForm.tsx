@@ -4,6 +4,38 @@ import { supabase } from '../../lib/supabase';
 import { uploadMediaFile } from '../../lib/storageUpload';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
 
+function AdTogglePill({
+  enabled,
+  onToggle,
+  label,
+}: {
+  enabled: boolean;
+  onToggle: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      aria-label={`Toggle ${label}`}
+      onClick={onToggle}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+        enabled
+          ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+          : 'bg-zinc-800 text-zinc-400 ring-1 ring-white/10'
+      }`}
+    >
+      <span
+        className={`h-2 w-2 rounded-full transition-colors ${
+          enabled ? 'bg-emerald-400' : 'bg-zinc-500'
+        }`}
+      />
+      {enabled ? 'Enabled' : 'Disabled'}
+    </button>
+  );
+}
+
 export function SiteSettingsForm() {
   const { settings, refreshSettings } = useSiteSettings();
   const [siteName, setSiteName] = useState(settings.site_name);
@@ -23,6 +55,12 @@ export function SiteSettingsForm() {
   const [sidebarBannerCode, setSidebarBannerCode] = useState(settings.ad_sidebar_banner_code ?? '');
   const [smartlinkUrl, setSmartlinkUrl] = useState(settings.ad_smartlink_url ?? '');
 
+  const [popunderEnabled, setPopunderEnabled] = useState(settings.ad_popunder_enabled ?? true);
+  const [socialBarEnabled, setSocialBarEnabled] = useState(settings.ad_social_bar_enabled ?? true);
+  const [nativeBannerEnabled, setNativeBannerEnabled] = useState(settings.ad_native_banner_enabled ?? true);
+  const [sidebarBannerEnabled, setSidebarBannerEnabled] = useState(settings.ad_sidebar_banner_enabled ?? true);
+  const [smartlinkEnabled, setSmartlinkEnabled] = useState(settings.ad_smartlink_enabled ?? true);
+
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -39,6 +77,11 @@ export function SiteSettingsForm() {
     setNativeBannerCode(settings.ad_native_banner_code ?? '');
     setSidebarBannerCode(settings.ad_sidebar_banner_code ?? '');
     setSmartlinkUrl(settings.ad_smartlink_url ?? '');
+    setPopunderEnabled(settings.ad_popunder_enabled ?? true);
+    setSocialBarEnabled(settings.ad_social_bar_enabled ?? true);
+    setNativeBannerEnabled(settings.ad_native_banner_enabled ?? true);
+    setSidebarBannerEnabled(settings.ad_sidebar_banner_enabled ?? true);
+    setSmartlinkEnabled(settings.ad_smartlink_enabled ?? true);
   }, [settings]);
 
   const handleLogoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -93,6 +136,11 @@ export function SiteSettingsForm() {
           ad_native_banner_code: nativeBannerCode.trim() || null,
           ad_sidebar_banner_code: sidebarBannerCode.trim() || null,
           ad_smartlink_url: smartlinkUrl.trim() || null,
+          ad_popunder_enabled: popunderEnabled,
+          ad_social_bar_enabled: socialBarEnabled,
+          ad_native_banner_enabled: nativeBannerEnabled,
+          ad_sidebar_banner_enabled: sidebarBannerEnabled,
+          ad_smartlink_enabled: smartlinkEnabled,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'id' }
@@ -283,68 +331,113 @@ export function SiteSettingsForm() {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium text-zinc-300">
-              Popunder Script (HTML/JS)
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-zinc-300">
+                Popunder Script (HTML/JS)
+              </label>
+              <AdTogglePill
+                enabled={popunderEnabled}
+                onToggle={() => setPopunderEnabled((v) => !v)}
+                label="Popunder Script"
+              />
+            </div>
             <textarea
               rows={3}
               value={popunderCode}
               onChange={(e) => setPopunderCode(e.target.value)}
               placeholder="<script>...</script>"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none focus:border-amber-500"
+              className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none transition-opacity focus:border-amber-500 ${
+                popunderEnabled ? '' : 'opacity-60'
+              }`}
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-zinc-300">
-              Social Bar / Mobile Floating Popup Script (HTML/JS)
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-zinc-300">
+                Social Bar / Mobile Floating Popup Script (HTML/JS)
+              </label>
+              <AdTogglePill
+                enabled={socialBarEnabled}
+                onToggle={() => setSocialBarEnabled((v) => !v)}
+                label="Social Bar Script"
+              />
+            </div>
             <textarea
               rows={3}
               value={socialBarCode}
               onChange={(e) => setSocialBarCode(e.target.value)}
               placeholder="<script>...</script>"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none focus:border-amber-500"
+              className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none transition-opacity focus:border-amber-500 ${
+                socialBarEnabled ? '' : 'opacity-60'
+              }`}
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-zinc-300">
-              Native Banner Script (HTML/JS)
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-zinc-300">
+                Native Banner Script (HTML/JS)
+              </label>
+              <AdTogglePill
+                enabled={nativeBannerEnabled}
+                onToggle={() => setNativeBannerEnabled((v) => !v)}
+                label="Native Banner Script"
+              />
+            </div>
             <textarea
               rows={3}
               value={nativeBannerCode}
               onChange={(e) => setNativeBannerCode(e.target.value)}
               placeholder="<!-- Native banner container & script -->"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none focus:border-amber-500"
+              className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none transition-opacity focus:border-amber-500 ${
+                nativeBannerEnabled ? '' : 'opacity-60'
+              }`}
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-zinc-300">
-              Side / Display Banner Script (HTML/JS)
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-zinc-300">
+                Side / Display Banner Script (HTML/JS)
+              </label>
+              <AdTogglePill
+                enabled={sidebarBannerEnabled}
+                onToggle={() => setSidebarBannerEnabled((v) => !v)}
+                label="Side Display Banner Script"
+              />
+            </div>
             <textarea
               rows={3}
               value={sidebarBannerCode}
               onChange={(e) => setSidebarBannerCode(e.target.value)}
               placeholder="<!-- Sidebar / display banner script -->"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none focus:border-amber-500"
+              className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none transition-opacity focus:border-amber-500 ${
+                sidebarBannerEnabled ? '' : 'opacity-60'
+              }`}
             />
           </div>
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-zinc-300">
-            Smartlink URL (optional)
-          </label>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <label className="text-xs font-medium text-zinc-300">
+              Smartlink URL (optional)
+            </label>
+            <AdTogglePill
+              enabled={smartlinkEnabled}
+              onToggle={() => setSmartlinkEnabled((v) => !v)}
+              label="Smartlink URL"
+            />
+          </div>
           <input
             type="url"
             value={smartlinkUrl}
             onChange={(e) => setSmartlinkUrl(e.target.value)}
             placeholder="https://..."
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
+            className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none transition-opacity focus:border-amber-500 ${
+              smartlinkEnabled ? '' : 'opacity-60'
+            }`}
           />
         </div>
       </div>

@@ -4,7 +4,8 @@ import { useSiteSettings } from '../context/SiteSettingsContext';
 
 function useInjectHtmlScript(
   containerRef: React.RefObject<HTMLDivElement | null>,
-  code: string | null | undefined
+  code: string | null | undefined,
+  enabled: boolean
 ) {
   useEffect(() => {
     const container = containerRef.current;
@@ -12,7 +13,7 @@ function useInjectHtmlScript(
     container.innerHTML = '';
 
     const trimmed = code?.trim();
-    if (!trimmed) return;
+    if (!enabled || !trimmed) return;
 
     const range = document.createRange();
     range.selectNode(container);
@@ -22,29 +23,34 @@ function useInjectHtmlScript(
     return () => {
       container.innerHTML = '';
     };
-  }, [containerRef, code]);
+  }, [containerRef, code, enabled]);
 }
 
 /**
  * Injects Popunder & Social Bar scripts strictly on the Homepage
- * and removes them on unmount when navigating away from /.
+ * when their respective *_enabled flags are true, and cleans up on unmount.
  */
 export function HomepageFloatingScripts() {
   const { settings } = useSiteSettings();
   const popunderRef = useRef<HTMLDivElement>(null);
   const socialBarRef = useRef<HTMLDivElement>(null);
 
-  useInjectHtmlScript(popunderRef, settings.ad_popunder_code);
-  useInjectHtmlScript(socialBarRef, settings.ad_social_bar_code);
+  const popunderActive =
+    settings.ad_popunder_enabled && Boolean(settings.ad_popunder_code?.trim());
+  const socialBarActive =
+    settings.ad_social_bar_enabled && Boolean(settings.ad_social_bar_code?.trim());
 
-  if (!settings.ad_popunder_code?.trim() && !settings.ad_social_bar_code?.trim()) {
+  useInjectHtmlScript(popunderRef, settings.ad_popunder_code, settings.ad_popunder_enabled);
+  useInjectHtmlScript(socialBarRef, settings.ad_social_bar_code, settings.ad_social_bar_enabled);
+
+  if (!popunderActive && !socialBarActive) {
     return null;
   }
 
   return (
     <div data-homepage-ads="floating" className="contents">
-      <div ref={popunderRef} />
-      <div ref={socialBarRef} />
+      {popunderActive && <div ref={popunderRef} />}
+      {socialBarActive && <div ref={socialBarRef} />}
     </div>
   );
 }
@@ -56,10 +62,16 @@ export function HomepageNativeBanner() {
   const { settings } = useSiteSettings();
   const nativeRef = useRef<HTMLDivElement>(null);
 
-  useInjectHtmlScript(nativeRef, settings.ad_native_banner_code);
+  const hasNative =
+    settings.ad_native_banner_enabled && Boolean(settings.ad_native_banner_code?.trim());
+  const hasSmartlink =
+    settings.ad_smartlink_enabled && Boolean(settings.ad_smartlink_url?.trim());
 
-  const hasNative = Boolean(settings.ad_native_banner_code?.trim());
-  const hasSmartlink = Boolean(settings.ad_smartlink_url?.trim());
+  useInjectHtmlScript(
+    nativeRef,
+    settings.ad_native_banner_code,
+    settings.ad_native_banner_enabled
+  );
 
   if (!hasNative && !hasSmartlink) return null;
 
@@ -101,15 +113,29 @@ export function HomepageSideAndDisplayBanners() {
   const rightRailRef = useRef<HTMLDivElement>(null);
   const mobileSlotRef = useRef<HTMLDivElement>(null);
 
-  useInjectHtmlScript(leftRailRef, settings.ad_sidebar_banner_code);
-  useInjectHtmlScript(rightRailRef, settings.ad_sidebar_banner_code);
-  useInjectHtmlScript(mobileSlotRef, settings.ad_sidebar_banner_code);
+  const sidebarActive =
+    settings.ad_sidebar_banner_enabled && Boolean(settings.ad_sidebar_banner_code?.trim());
 
-  if (!settings.ad_sidebar_banner_code?.trim()) return null;
+  useInjectHtmlScript(
+    leftRailRef,
+    settings.ad_sidebar_banner_code,
+    settings.ad_sidebar_banner_enabled
+  );
+  useInjectHtmlScript(
+    rightRailRef,
+    settings.ad_sidebar_banner_code,
+    settings.ad_sidebar_banner_enabled
+  );
+  useInjectHtmlScript(
+    mobileSlotRef,
+    settings.ad_sidebar_banner_code,
+    settings.ad_sidebar_banner_enabled
+  );
+
+  if (!sidebarActive) return null;
 
   return (
     <>
-      {/* Wide Desktop Side Rails (outside max-w-7xl content container, never overlapping cards) */}
       <aside
         data-homepage-ads="sidebar-left"
         className="pointer-events-auto fixed left-3 top-24 z-20 hidden w-36 overflow-hidden rounded-xl border border-white/10 bg-[#141418]/90 p-2 2xl:block"
@@ -124,7 +150,6 @@ export function HomepageSideAndDisplayBanners() {
         <div ref={rightRailRef} className="flex justify-center" />
       </aside>
 
-      {/* Non-overlapping Footer Display Slot on < 2xl screens */}
       <section
         data-homepage-ads="display-footer"
         className="mx-auto mt-6 flex max-w-4xl items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#141418]/70 p-4 2xl:hidden"

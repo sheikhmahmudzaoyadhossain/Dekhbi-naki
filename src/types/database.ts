@@ -15,6 +15,11 @@ export interface SiteSettings {
   ad_native_banner_code: string | null;
   ad_sidebar_banner_code: string | null;
   ad_smartlink_url: string | null;
+  ad_popunder_enabled: boolean;
+  ad_social_bar_enabled: boolean;
+  ad_native_banner_enabled: boolean;
+  ad_sidebar_banner_enabled: boolean;
+  ad_smartlink_enabled: boolean;
   updated_at: string;
 }
 

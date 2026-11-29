@@ -17,6 +17,11 @@ const DEFAULT_SETTINGS: SiteSettings = {
   ad_native_banner_code: null,
   ad_sidebar_banner_code: null,
   ad_smartlink_url: null,
+  ad_popunder_enabled: true,
+  ad_social_bar_enabled: true,
+  ad_native_banner_enabled: true,
+  ad_sidebar_banner_enabled: true,
+  ad_smartlink_enabled: true,
   updated_at: new Date().toISOString(),
 };
 
@@ -48,6 +53,11 @@ export function SiteSettingsProvider({ children }: { children: React.ReactNode }
         setSettings({
           ...DEFAULT_SETTINGS,
           ...data,
+          ad_popunder_enabled: data.ad_popunder_enabled ?? true,
+          ad_social_bar_enabled: data.ad_social_bar_enabled ?? true,
+          ad_native_banner_enabled: data.ad_native_banner_enabled ?? true,
+          ad_sidebar_banner_enabled: data.ad_sidebar_banner_enabled ?? true,
+          ad_smartlink_enabled: data.ad_smartlink_enabled ?? true,
           ad_direct_links: Array.isArray(data.ad_direct_links)
             ? data.ad_direct_links.filter((u: unknown): u is string => typeof u === 'string' && u.trim().length > 0)
             : [],
