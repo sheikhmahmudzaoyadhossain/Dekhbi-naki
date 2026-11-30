@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Check,
   Cloud,
@@ -11,12 +11,7 @@ import {
   Square,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import {
-  getR2StorageUsage,
-  isExternalMirrorableUrl,
-  mirrorExternalUrlToR2WithResult,
-  type R2StorageUsage,
-} from '../../lib/storageUpload';
+import { useR2Sync } from '../../context/R2SyncContext';
 import type { R2Settings } from '../../types/database';
 
 const TEN_GB_BYTES = 10 * 1024 * 1024 * 1024;
@@ -25,12 +20,19 @@ function formatGb(bytes: number): string {
   return (bytes / (1024 * 1024 * 1024)).toFixed(2);
 }
 
-function isImageLikeUrl(url: string): boolean {
-  const clean = url.toLowerCase().split('?')[0].split('#')[0];
-  return /\.(jpg|jpeg|png|webp|gif|avif|bmp)$/i.test(clean) || clean.includes('/thumbnails/');
-}
-
 export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void }) {
+  const {
+    job,
+    usage,
+    loadingUsage,
+    stopping,
+    syncError,
+    refreshUsage,
+    refreshJob,
+    startSync,
+    stopSync,
+  } = useR2Sync();
+
   const [enabled, setEnabled] = useState(false);
   const [accountId, setAccountId] = useState('');
   const [accessKeyId, setAccessKeyId] = useState('');
@@ -42,40 +44,6 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  // Storage Gauge State
-  const [usage, setUsage] = useState<R2StorageUsage>({
-    connected: false,
-    totalFiles: 0,
-    totalBytes: 0,
-    basePublicUrl: null,
-  });
-  const [loadingUsage, setLoadingUsage] = useState(false);
-
-  // Manual Sync State
-  const [syncing, setSyncing] = useState(false);
-  const [stoppingSync, setStoppingSync] = useState(false);
-  const stopSyncRef = useRef(false);
-  const [syncProgress, setSyncProgress] = useState({ current: 0, total: 0 });
-  const [syncSummary, setSyncSummary] = useState<{
-    synced: number;
-    skipped: number;
-    failed: number;
-    lastError?: string;
-  } | null>(null);
-
-  const refreshUsage = useCallback(async () => {
-    setLoadingUsage(true);
-    try {
-      const data = await getR2StorageUsage();
-      setUsage(data);
-      onUsageUpdated?.();
-    } catch (err) {
-      console.warn('Unable to fetch R2 usage:', err);
-    } finally {
-      setLoadingUsage(false);
-    }
-  }, [onUsageUpdated]);
 
   useEffect(() => {
     let active = true;
@@ -99,13 +67,13 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
         setPublicUrl(r2.public_url ?? '');
       }
       setLoading(false);
-      void refreshUsage();
+      await Promise.all([refreshUsage(), refreshJob()]);
     }
     void loadR2();
     return () => {
       active = false;
     };
-  }, [refreshUsage]);
+  }, [refreshUsage, refreshJob]);
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -133,136 +101,9 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
       setSavedMsg('Cloudflare R2 credentials saved!');
       setTimeout(() => setSavedMsg(null), 3500);
       await refreshUsage();
+      onUsageUpdated?.();
     }
     setSaving(false);
-  };
-
-  const handleSyncAllToR2 = async () => {
-    if (!usage.connected || !usage.basePublicUrl) {
-      setErrorMsg('Enable and save valid R2 credentials before syncing.');
-      return;
-    }
-
-    setSyncing(true);
-    setStoppingSync(false);
-    stopSyncRef.current = false;
-    setSyncSummary(null);
-    setErrorMsg(null);
-
-    try {
-      const [{ data: vids }, { data: subs }] = await Promise.all([
-        supabase.from('videos').select('id, thumbnail_url'),
-        supabase.from('sub_videos').select('id, video_url, thumbnail_url'),
-      ]);
-
-      type SyncTask = {
-        table: 'videos' | 'sub_videos';
-        id: string;
-        column: 'thumbnail_url' | 'video_url';
-        url: string;
-        folder: 'thumbnails' | 'videos';
-      };
-
-      const tasks: SyncTask[] = [];
-      let skipped = 0;
-
-      for (const v of vids ?? []) {
-        if (isExternalMirrorableUrl(v.thumbnail_url, usage.basePublicUrl)) {
-          tasks.push({
-            table: 'videos',
-            id: v.id,
-            column: 'thumbnail_url',
-            url: v.thumbnail_url,
-            folder: 'thumbnails',
-          });
-        } else {
-          skipped += 1;
-        }
-      }
-
-      for (const s of subs ?? []) {
-        if (isExternalMirrorableUrl(s.video_url, usage.basePublicUrl)) {
-          tasks.push({
-            table: 'sub_videos',
-            id: s.id,
-            column: 'video_url',
-            url: s.video_url,
-            folder: isImageLikeUrl(s.video_url) ? 'thumbnails' : 'videos',
-          });
-        } else {
-          skipped += 1;
-        }
-
-        if (s.thumbnail_url) {
-          if (isExternalMirrorableUrl(s.thumbnail_url, usage.basePublicUrl)) {
-            tasks.push({
-              table: 'sub_videos',
-              id: s.id,
-              column: 'thumbnail_url',
-              url: s.thumbnail_url,
-              folder: 'thumbnails',
-            });
-          } else {
-            skipped += 1;
-          }
-        }
-      }
-
-      setSyncProgress({ current: 0, total: tasks.length });
-
-      let synced = 0;
-      let failed = 0;
-      let completed = 0;
-      let lastError: string | undefined;
-      const BATCH_SIZE = 2;
-
-      for (let i = 0; i < tasks.length; i += BATCH_SIZE) {
-        if (stopSyncRef.current) break;
-
-        const batch = tasks.slice(i, i + BATCH_SIZE);
-        await Promise.all(
-          batch.map(async (task) => {
-            const result = await mirrorExternalUrlToR2WithResult(task.url, task.folder);
-
-            if (result.mirrored && result.url !== task.url) {
-              const updatePayload: Record<string, string> = {
-                [task.column]: result.url,
-              };
-              if (task.table === 'sub_videos' && task.column === 'video_url' && !isImageLikeUrl(result.url)) {
-                updatePayload.video_type = 'direct';
-              }
-
-              const { error: updateErr } = await supabase
-                .from(task.table)
-                .update(updatePayload)
-                .eq('id', task.id);
-
-              if (updateErr) {
-                failed += 1;
-                lastError = `DB update failed: ${updateErr.message}`;
-              } else {
-                synced += 1;
-              }
-            } else {
-              failed += 1;
-              if (result.error) lastError = result.error;
-            }
-
-            completed += 1;
-            setSyncProgress({ current: completed, total: tasks.length });
-          })
-        );
-      }
-
-      setSyncSummary({ synced, skipped, failed, lastError });
-      await refreshUsage();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Sync failed');
-    } finally {
-      setSyncing(false);
-      setStoppingSync(false);
-      stopSyncRef.current = false;
-    }
   };
 
   if (loading) {
@@ -279,13 +120,18 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (usedPct / 100) * circumference;
 
+  const isRunning = job?.status === 'running';
+  const processedCount = (job?.synced_count ?? 0) + (job?.failed_count ?? 0);
+  const totalItems = job?.total_items ?? 0;
+  const progressPct =
+    totalItems > 0 ? Math.min(100, Math.round((processedCount / totalItems) * 100)) : 0;
+
   return (
     <div className="space-y-6">
       {/* Top Card: Storage Overview + Circular Donut Gauge */}
       <div className="rounded-2xl border border-white/10 bg-[#12141a]/85 p-6 backdrop-blur-md">
         <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
           <div className="flex items-center gap-6">
-            {/* Circular Donut Gauge */}
             <div className="relative flex h-32 w-32 shrink-0 items-center justify-center">
               <svg className="h-32 w-32 -rotate-90" viewBox="0 0 120 120">
                 <circle
@@ -362,7 +208,7 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
         </div>
       </div>
 
-      {/* Middle Card: Manual Sync All Media to R2 */}
+      {/* Middle Card: Persistent Background Sync All Media to R2 */}
       <div className="rounded-2xl border border-amber-500/25 bg-[#12141a]/85 p-6 backdrop-blur-md">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="space-y-1">
@@ -371,71 +217,85 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
               <h3 className="text-base font-bold text-white">
                 Sync All External Media to Cloudflare R2
               </h3>
+              {job && job.status !== 'idle' && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                    job.status === 'running'
+                      ? 'bg-amber-500/20 text-amber-300'
+                      : job.status === 'completed'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-zinc-800 text-zinc-300'
+                  }`}
+                >
+                  {job.status}
+                </span>
+              )}
             </div>
             <p className="text-xs text-zinc-400">
-              Scans all videos & parts, skips Google Drive & existing R2 URLs, and mirrors
-              remaining external images/videos directly to your R2 bucket.
+              Runs persistently in the background across admin tabs and continues via GitHub
+              Actions even when your browser is closed.
             </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              disabled={syncing || !usage.connected}
-              onClick={() => void handleSyncAllToR2()}
+              disabled={isRunning || !usage.connected}
+              onClick={() => void startSync()}
               className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-extrabold text-black shadow-[0_0_25px_rgba(245,158,11,0.35)] transition-all hover:bg-amber-400 disabled:opacity-50"
             >
               <Cloud className="h-4 w-4" />
-              {syncing
-                ? `Syncing ${syncProgress.current} / ${syncProgress.total}...`
+              {isRunning
+                ? `Syncing ${processedCount} / ${totalItems}...`
                 : 'Sync All to R2'}
             </button>
 
-            {syncing && (
+            {isRunning && (
               <button
                 type="button"
-                disabled={stoppingSync}
-                onClick={() => {
-                  stopSyncRef.current = true;
-                  setStoppingSync(true);
-                }}
+                disabled={stopping}
+                onClick={() => void stopSync()}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/15 px-4 py-2.5 text-xs font-bold text-red-300 hover:bg-red-500/25 disabled:opacity-60"
               >
                 <Square className="h-3.5 w-3.5 fill-current" />
-                {stoppingSync ? 'Stopping...' : 'Stop Sync'}
+                {stopping ? 'Stopping...' : 'Stop Sync'}
               </button>
             )}
           </div>
         </div>
 
-        {syncing && syncProgress.total > 0 && (
+        {(syncError || errorMsg) && (
+          <div className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-300">
+            {syncError || errorMsg}
+          </div>
+        )}
+
+        {isRunning && totalItems > 0 && (
           <div className="mt-4 space-y-1.5">
             <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-900">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all duration-300"
-                style={{
-                  width: `${Math.round((syncProgress.current / syncProgress.total) * 100)}%`,
-                }}
+                style={{ width: `${progressPct}%` }}
               />
             </div>
             <p className="text-[11px] text-zinc-400">
-              Syncing {syncProgress.current} of {syncProgress.total} external media items...
+              Syncing {processedCount} of {totalItems} external media items ({progressPct}%)...
             </p>
           </div>
         )}
 
-        {syncSummary && (
+        {job && job.status !== 'idle' && (
           <div className="mt-4 space-y-2">
             <div className="flex flex-wrap gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
-              <span>Synced: {syncSummary.synced}</span>
+              <span>Synced: {job.synced_count}</span>
               <span>•</span>
-              <span>Skipped (Drive/R2): {syncSummary.skipped}</span>
+              <span>Skipped (Drive/R2): {job.skipped_count}</span>
               <span>•</span>
-              <span>Failed: {syncSummary.failed}</span>
+              <span>Failed: {job.failed_count}</span>
             </div>
-            {syncSummary.failed > 0 && syncSummary.lastError && (
+            {job.failed_count > 0 && job.last_error && (
               <div className="truncate rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-300">
-                Last error: {syncSummary.lastError}
+                Last error: {job.last_error}
               </div>
             )}
           </div>
@@ -472,12 +332,6 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
             Enable R2 Uploads
           </label>
         </div>
-
-        {errorMsg && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
-            {errorMsg}
-          </div>
-        )}
 
         {savedMsg && (
           <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300">

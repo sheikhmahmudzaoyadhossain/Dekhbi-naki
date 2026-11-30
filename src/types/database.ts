@@ -90,3 +90,17 @@ export interface AnalyticsEvent {
   event_type: 'view' | 'ad_click';
   created_at: string;
 }
+
+export type R2SyncJobStatus = 'idle' | 'running' | 'stopped' | 'completed' | 'failed';
+
+export interface R2SyncJob {
+  id: string;
+  status: R2SyncJobStatus;
+  total_items: number;
+  synced_count: number;
+  skipped_count: number;
+  failed_count: number;
+  last_error: string | null;
+  started_at: string;
+  updated_at: string;
+}
