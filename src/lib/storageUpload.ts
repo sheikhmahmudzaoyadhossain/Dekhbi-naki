@@ -1,4 +1,9 @@
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { supabase } from './supabase';
 import type { R2Settings } from '../types/database';
 
@@ -266,4 +271,68 @@ export async function deleteFileFromR2(
   } catch (err) {
     console.warn('Failed to delete object from R2:', err);
   }
+}
+
+export interface R2StorageUsage {
+  connected: boolean;
+  totalFiles: number;
+  totalBytes: number;
+  basePublicUrl: string | null;
+}
+
+/**
+ * Queries Cloudflare R2 using ListObjectsV2Command (paginated) to compute
+ * exact total files and bytes used.
+ */
+export async function getR2StorageUsage(): Promise<R2StorageUsage> {
+  const configuredR2 = await getConfiguredR2();
+  if (!configuredR2) {
+    return {
+      connected: false,
+      totalFiles: 0,
+      totalBytes: 0,
+      basePublicUrl: null,
+    };
+  }
+
+  let totalFiles = 0;
+  let totalBytes = 0;
+  let continuationToken: string | undefined;
+
+  do {
+    const res = await configuredR2.client.send(
+      new ListObjectsV2Command({
+        Bucket: configuredR2.bucket,
+        ContinuationToken: continuationToken,
+      })
+    );
+
+    if (res.Contents) {
+      for (const obj of res.Contents) {
+        totalFiles += 1;
+        totalBytes += obj.Size ?? 0;
+      }
+    }
+
+    continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+  } while (continuationToken);
+
+  return {
+    connected: true,
+    totalFiles,
+    totalBytes,
+    basePublicUrl: configuredR2.basePublicUrl,
+  };
+}
+
+export function isExternalMirrorableUrl(
+  rawUrl: string | null | undefined,
+  r2PublicUrl: string | null
+): boolean {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return false;
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) return false;
+  if (isGoogleDriveUrl(trimmed)) return false;
+  if (r2PublicUrl && trimmed.startsWith(r2PublicUrl)) return false;
+  return true;
 }

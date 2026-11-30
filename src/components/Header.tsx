@@ -85,22 +85,18 @@ export function Header({
     }
   };
 
-  const handleNavFilter = (filterKey: string) => {
+  const handleNavRoute = (path: string) => {
     setDrawerOpen(false);
-    if (onFilterSelect && location.pathname === '/') {
-      onFilterSelect(filterKey);
-    } else {
-      navigate(filterKey === 'home' ? '/' : `/?filter=${filterKey}`);
-    }
+    navigate(path);
   };
 
   const navItems = [
-    { key: 'home', label: 'Home', icon: Home },
-    { key: 'all', label: 'All Videos', icon: Film },
-    { key: 'trending', label: 'Trending', icon: Flame },
-    { key: 'latest', label: 'Latest', icon: Clock },
-    { key: 'most_viewed', label: 'Most Viewed', icon: Eye },
-    { key: 'fresh', label: 'Fresh in 24h', icon: Sparkles },
+    { path: '/', label: 'Home', icon: Home },
+    { path: '/videos', label: 'All Videos', icon: Film },
+    { path: '/trending', label: 'Trending', icon: Flame },
+    { path: '/latest', label: 'Latest', icon: Clock },
+    { path: '/most-viewed', label: 'Most Viewed', icon: Eye },
+    { path: '/fresh', label: 'Fresh in 24h', icon: Sparkles },
   ];
 
   return (
@@ -258,14 +254,12 @@ export function Header({
             <nav className="space-y-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
-                const isActive =
-                  activeFilter === item.key ||
-                  (item.key === 'home' && !activeFilter && location.pathname === '/');
+                const isActive = location.pathname === item.path && !activeFilter;
                 return (
                   <button
-                    key={item.key}
+                    key={item.path}
                     type="button"
-                    onClick={() => handleNavFilter(item.key)}
+                    onClick={() => handleNavRoute(item.path)}
                     className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
                       isActive
                         ? 'bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/30'

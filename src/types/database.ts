@@ -55,6 +55,7 @@ export interface Video {
   is_featured: boolean;
   is_fresh: boolean;
   views_count: number;
+  ad_clicks: number;
   is_published: boolean;
   created_at: string;
 }
@@ -80,5 +81,12 @@ export interface AdAnalyticsEvent {
   id: string;
   event_type: AdEventType;
   video_id: string | null;
+  created_at: string;
+}
+
+export interface AnalyticsEvent {
+  id: string;
+  video_id: string;
+  event_type: 'view' | 'ad_click';
   created_at: string;
 }

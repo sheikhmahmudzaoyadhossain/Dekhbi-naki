@@ -5,17 +5,17 @@ import {
   ArrowLeft,
   BarChart3,
   Cloud,
-  Eye,
   Film,
   FolderKanban,
-  Layers,
   LogOut,
-  MousePointerClick,
   Settings,
+  TrendingUp,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import type { Category, VideoWithSubCount } from '../types/database';
+import { getR2StorageUsage, type R2StorageUsage } from '../lib/storageUpload';
+import type { AnalyticsEvent, Category, VideoWithSubCount } from '../types/database';
 import { AdminLogin } from '../components/admin/AdminLogin';
+import { AdminDashboard } from '../components/admin/AdminDashboard';
 import { VideoManager } from '../components/admin/VideoManager';
 import { CategoryManager } from '../components/admin/CategoryManager';
 import { R2SettingsForm } from '../components/admin/R2SettingsForm';
@@ -30,8 +30,13 @@ export function AdminPage() {
 
   const [videos, setVideos] = useState<VideoWithSubCount[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [totalSubVideos, setTotalSubVideos] = useState(0);
-  const [totalAdClicks, setTotalAdClicks] = useState(0);
+  const [events, setEvents] = useState<AnalyticsEvent[]>([]);
+  const [r2Usage, setR2Usage] = useState<R2StorageUsage>({
+    connected: false,
+    totalFiles: 0,
+    totalBytes: 0,
+    basePublicUrl: null,
+  });
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -49,17 +54,25 @@ export function AdminPage() {
   }, []);
 
   const loadDashboardData = useCallback(async () => {
-    const [videosRes, categoriesRes, subCountRes, clicksRes] = await Promise.all([
+    const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+    const [videosRes, categoriesRes, eventsRes, usageRes] = await Promise.all([
       supabase
         .from('videos')
         .select('*, sub_videos(count)')
         .order('created_at', { ascending: false }),
       supabase.from('categories').select('*').order('name', { ascending: true }),
-      supabase.from('sub_videos').select('*', { count: 'exact', head: true }),
       supabase
-        .from('ad_analytics')
-        .select('*', { count: 'exact', head: true })
-        .in('event_type', ['main_ad_click', 'sub_ad_click']),
+        .from('analytics_events')
+        .select('*')
+        .gte('created_at', since24h)
+        .order('created_at', { ascending: false }),
+      getR2StorageUsage().catch(() => ({
+        connected: false,
+        totalFiles: 0,
+        totalBytes: 0,
+        basePublicUrl: null,
+      })),
     ]);
 
     if (videosRes.data) {
@@ -68,8 +81,10 @@ export function AdminPage() {
     if (categoriesRes.data) {
       setCategories(categoriesRes.data as Category[]);
     }
-    setTotalSubVideos(subCountRes.count ?? 0);
-    setTotalAdClicks(clicksRes.count ?? 0);
+    if (eventsRes.data) {
+      setEvents(eventsRes.data as AnalyticsEvent[]);
+    }
+    setR2Usage(usageRes);
   }, []);
 
   useEffect(() => {
@@ -80,7 +95,7 @@ export function AdminPage() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0a0a0c] text-sm text-zinc-400">
+      <div className="flex min-h-screen items-center justify-center bg-[#0b0c10] text-sm text-zinc-400">
         Checking session...
       </div>
     );
@@ -89,8 +104,6 @@ export function AdminPage() {
   if (!session) {
     return <AdminLogin />;
   }
-
-  const totalViews = videos.reduce((acc, v) => acc + (v.views_count || 0), 0);
 
   const tabs: { key: AdminTab; label: string; icon: typeof BarChart3 }[] = [
     { key: 'dashboard', label: 'Dashboard', icon: BarChart3 },
@@ -101,31 +114,57 @@ export function AdminPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0a0a0c] text-zinc-100">
-      {/* Admin Topbar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0a0a0c]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-[#0b0c10] text-zinc-100">
+      {/* Sticky Glass Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b0c10]/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          {/* Left: Dekhbi Naki Admin Logo */}
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-black shadow-lg shadow-amber-500/25">
+              <TrendingUp className="h-4 w-4 stroke-[2.5]" />
+            </div>
+            <span className="text-base font-extrabold tracking-tight text-white">
+              Dekhbi Naki <span className="text-amber-400">Admin</span>
+            </span>
+          </div>
+
+          {/* Center: Horizontal Tabs with Amber Active Underline */}
+          <nav className="order-3 flex w-full items-center gap-1 overflow-x-auto border-t border-white/10 pt-2 lg:order-2 lg:w-auto lg:border-t-0 lg:pt-0">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                    active ? 'text-amber-400' : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {tab.label}
+                  {active && (
+                    <span className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.8)]" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right: Portal + Sign Out */}
+          <div className="order-2 flex items-center gap-2 lg:order-3">
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#141418] px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:border-amber-500/40 hover:text-amber-400"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#12141a] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-amber-500/40 hover:text-amber-400"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Portal
             </Link>
-            <h1 className="text-base font-bold text-white sm:text-lg">
-              Admin Panel
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="hidden text-xs text-zinc-400 sm:inline">
-              {session.user.email}
-            </span>
             <button
               type="button"
               onClick={() => supabase.auth.signOut()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#141418] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-red-500/40 hover:text-red-300"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#12141a] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-red-500/40 hover:text-red-300"
             >
               <LogOut className="h-3.5 w-3.5" />
               Sign Out
@@ -134,69 +173,14 @@ export function AdminPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        {/* Tabs: Dashboard | Video Manager | Categories | R2 Storage | Ad & Site Settings */}
-        <div className="mb-6 flex flex-wrap gap-2 border-b border-white/10 pb-4">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setActiveTab(tab.key)}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-amber-500 text-black shadow-md shadow-amber-500/20'
-                    : 'bg-[#141418] text-zinc-400 hover:text-white'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Dashboard Tab */}
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         {activeTab === 'dashboard' && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-white/10 bg-[#141418] p-5">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
-                <span>Total Videos</span>
-                <Film className="h-4 w-4 text-amber-400" />
-              </div>
-              <p className="mt-2 text-3xl font-bold text-white">{videos.length}</p>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-[#141418] p-5">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
-                <span>Total Sub-Videos</span>
-                <Layers className="h-4 w-4 text-purple-400" />
-              </div>
-              <p className="mt-2 text-3xl font-bold text-white">{totalSubVideos}</p>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-[#141418] p-5">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
-                <span>Total Views</span>
-                <Eye className="h-4 w-4 text-sky-400" />
-              </div>
-              <p className="mt-2 text-3xl font-bold text-white">
-                {totalViews.toLocaleString()}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-[#141418] p-5">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
-                <span>Total Ad Clicks</span>
-                <MousePointerClick className="h-4 w-4 text-emerald-400" />
-              </div>
-              <p className="mt-2 text-3xl font-bold text-white">
-                {totalAdClicks.toLocaleString()}
-              </p>
-            </div>
-          </div>
+          <AdminDashboard
+            videos={videos}
+            events={events}
+            r2Usage={r2Usage}
+            onNavigateTab={(t) => setActiveTab(t)}
+          />
         )}
 
         {activeTab === 'videos' && (
@@ -210,11 +194,14 @@ export function AdminPage() {
         {activeTab === 'categories' && (
           <CategoryManager
             categories={categories}
+            videos={videos}
             onRefresh={loadDashboardData}
           />
         )}
 
-        {activeTab === 'r2' && <R2SettingsForm />}
+        {activeTab === 'r2' && (
+          <R2SettingsForm onUsageUpdated={() => void loadDashboardData()} />
+        )}
 
         {activeTab === 'settings' && <SiteSettingsForm />}
       </main>

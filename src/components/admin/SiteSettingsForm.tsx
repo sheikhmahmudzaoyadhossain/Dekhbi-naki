@@ -1,5 +1,14 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Check, Megaphone, Plus, Save, Trash2, Upload } from 'lucide-react';
+import {
+  Check,
+  Image as ImageIcon,
+  Megaphone,
+  Plus,
+  Save,
+  ShieldCheck,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { uploadMediaFile } from '../../lib/storageUpload';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
@@ -20,15 +29,15 @@ function AdTogglePill({
       aria-checked={enabled}
       aria-label={`Toggle ${label}`}
       onClick={onToggle}
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold transition-colors ${
         enabled
           ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
-          : 'bg-zinc-800 text-zinc-400 ring-1 ring-white/10'
+          : 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
       }`}
     >
       <span
         className={`h-2 w-2 rounded-full transition-colors ${
-          enabled ? 'bg-emerald-400' : 'bg-zinc-500'
+          enabled ? 'bg-emerald-400' : 'bg-amber-400'
         }`}
       />
       {enabled ? 'Enabled' : 'Disabled'}
@@ -44,11 +53,10 @@ export function SiteSettingsForm() {
 
   const [adLinks, setAdLinks] = useState<string[]>(settings.ad_direct_links);
   const [newAdLink, setNewAdLink] = useState('');
-  const [clicksMain, setClicksMain] = useState(settings.clicks_required_main);
   const [clicksSub, setClicksSub] = useState(settings.clicks_required_sub);
   const [cooldownSeconds, setCooldownSeconds] = useState(settings.ad_cooldown_seconds);
 
-  // Homepage-Only Ad Units (All Optional)
+  // Homepage-Only Ad Units
   const [popunderCode, setPopunderCode] = useState(settings.ad_popunder_code ?? '');
   const [socialBarCode, setSocialBarCode] = useState(settings.ad_social_bar_code ?? '');
   const [nativeBannerCode, setNativeBannerCode] = useState(settings.ad_native_banner_code ?? '');
@@ -69,7 +77,6 @@ export function SiteSettingsForm() {
     setSiteName(settings.site_name);
     setLogoUrl(settings.logo_url ?? '');
     setAdLinks(settings.ad_direct_links);
-    setClicksMain(settings.clicks_required_main);
     setClicksSub(settings.clicks_required_sub);
     setCooldownSeconds(settings.ad_cooldown_seconds);
     setPopunderCode(settings.ad_popunder_code ?? '');
@@ -128,7 +135,7 @@ export function SiteSettingsForm() {
           site_name: siteName.trim() || 'Dekhbi Naki',
           logo_url: logoUrl.trim() || null,
           ad_direct_links: adLinks.map((l) => l.trim()).filter(Boolean),
-          clicks_required_main: Math.max(0, Number(clicksMain) || 0),
+          clicks_required_main: settings.clicks_required_main,
           clicks_required_sub: Math.max(0, Number(clicksSub) || 0),
           ad_cooldown_seconds: Math.max(1, Math.floor(Number(cooldownSeconds) || 30)),
           ad_popunder_code: popunderCode.trim() || null,
@@ -157,17 +164,7 @@ export function SiteSettingsForm() {
   };
 
   return (
-    <form
-      onSubmit={handleSave}
-      className="space-y-6 rounded-2xl border border-white/10 bg-[#141418] p-6"
-    >
-      <div>
-        <h2 className="text-lg font-bold text-white">Site & Click-Gate Ad Settings</h2>
-        <p className="text-xs text-zinc-400">
-          Changes take effect immediately without redeploying.
-        </p>
-      </div>
-
+    <form onSubmit={handleSave} className="space-y-6">
       {errorMsg && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
           {errorMsg}
@@ -181,160 +178,179 @@ export function SiteSettingsForm() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Site Name
-          </label>
-          <input
-            type="text"
-            required
-            value={siteName}
-            onChange={(e) => setSiteName(e.target.value)}
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
-          />
+      {/* Top Row: 2 Glass Cards */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Left: Site Branding */}
+        <div className="space-y-4 rounded-2xl border border-white/10 bg-[#12141a]/85 p-6 backdrop-blur-md">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+              <ImageIcon className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-white">Site Branding</h2>
+              <p className="text-xs text-zinc-400">Name &amp; live portal logo</p>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+              Site Name
+            </label>
+            <input
+              type="text"
+              required
+              value={siteName}
+              onChange={(e) => setSiteName(e.target.value)}
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+              Logo URL (optional)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={logoUrl}
+                onChange={(e) => setLogoUrl(e.target.value)}
+                placeholder="https://..."
+                className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
+              />
+              <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-zinc-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-700">
+                <Upload className="h-3.5 w-3.5 text-amber-400" />
+                {uploadingLogo ? 'Uploading...' : 'Upload Logo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLogoUpload}
+                  disabled={uploadingLogo}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+
+          {logoUrl.trim() && (
+            <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-zinc-950/70 p-3">
+              <img
+                src={logoUrl}
+                alt="Logo Preview"
+                className="h-9 w-auto max-w-[140px] rounded object-contain"
+              />
+              <span className="text-xs text-zinc-400">Live Logo Preview</span>
+            </div>
+          )}
         </div>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Logo URL (optional)
-          </label>
-          <div className="flex gap-2">
-            <input
-              type="url"
-              value={logoUrl}
-              onChange={(e) => setLogoUrl(e.target.value)}
-              placeholder="https://..."
-              className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
-            />
-            <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-zinc-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-700">
-              <Upload className="h-3.5 w-3.5 text-amber-400" />
-              {uploadingLogo ? 'Uploading...' : 'Upload Logo'}
+        {/* Right: Click-Gate Configuration */}
+        <div className="space-y-4 rounded-2xl border border-white/10 bg-[#12141a]/85 p-6 backdrop-blur-md">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+              <ShieldCheck className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-white">Click-Gate Configuration</h2>
+              <p className="text-xs text-zinc-400">
+                Sub-video click threshold, cooldown &amp; direct ad links
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                Sub-Video Ad Clicks Required
+              </label>
               <input
-                type="file"
-                accept="image/*"
-                onChange={handleLogoUpload}
-                disabled={uploadingLogo}
-                className="hidden"
+                type="number"
+                min={0}
+                value={clicksSub}
+                onChange={(e) => setClicksSub(Number(e.target.value))}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
               />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                Unlock Cooldown (Seconds)
+              </label>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={cooldownSeconds}
+                onChange={(e) => setCooldownSeconds(Number(e.target.value))}
+                placeholder="30"
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+              Direct Link Ad URLs (Rotated per click)
             </label>
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={newAdLink}
+                onChange={(e) => setNewAdLink(e.target.value)}
+                placeholder="https://ad-network.com/direct-link..."
+                className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
+              />
+              <button
+                type="button"
+                onClick={handleAddLink}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-800 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-700"
+              >
+                <Plus className="h-4 w-4" />
+                Add
+              </button>
+            </div>
+
+            {adLinks.length > 0 ? (
+              <ul className="mt-2.5 max-h-28 space-y-1.5 overflow-y-auto pr-1">
+                {adLinks.map((link, idx) => (
+                  <li
+                    key={`${link}-${idx}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs"
+                  >
+                    <span className="truncate text-zinc-300">{link}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveLink(idx)}
+                      className="shrink-0 text-zinc-500 hover:text-red-400"
+                      aria-label="Remove ad link"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-xs text-zinc-500">
+                No direct ad links configured. Click-Gate will allow immediate access.
+              </p>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Click-Gate Controls */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Main Video Ad Clicks Required
-          </label>
-          <input
-            type="number"
-            min={0}
-            value={clicksMain}
-            onChange={(e) => setClicksMain(Number(e.target.value))}
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Sub-Video Ad Clicks Required
-          </label>
-          <input
-            type="number"
-            min={0}
-            value={clicksSub}
-            onChange={(e) => setClicksSub(Number(e.target.value))}
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Unlock Cooldown (Seconds)
-          </label>
-          <input
-            type="number"
-            min={1}
-            step={1}
-            value={cooldownSeconds}
-            onChange={(e) => setCooldownSeconds(Number(e.target.value))}
-            placeholder="30"
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
-          />
-        </div>
-      </div>
-
-      {/* Rotating Direct Link Ad URLs */}
-      <div>
-        <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-          Direct Link Ad URLs (Rotated per click)
-        </label>
-        <div className="flex gap-2">
-          <input
-            type="url"
-            value={newAdLink}
-            onChange={(e) => setNewAdLink(e.target.value)}
-            placeholder="https://ad-network.com/direct-link..."
-            className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none focus:border-amber-500"
-          />
-          <button
-            type="button"
-            onClick={handleAddLink}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-800 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-700"
-          >
-            <Plus className="h-4 w-4" />
-            Add
-          </button>
-        </div>
-
-        {adLinks.length > 0 ? (
-          <ul className="mt-3 space-y-2">
-            {adLinks.map((link, idx) => (
-              <li
-                key={`${link}-${idx}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-xs"
-              >
-                <span className="truncate text-zinc-300">{link}</span>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveLink(idx)}
-                  className="shrink-0 text-zinc-500 hover:text-red-400"
-                  aria-label="Remove ad link"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2 text-xs text-zinc-500">
-            No direct ad links configured. Click-Gate will allow immediate access.
-          </p>
-        )}
-      </div>
-
-      {/* Homepage-Only Ad Units (All Optional) */}
-      <div className="space-y-4 rounded-2xl border border-white/10 bg-zinc-950/60 p-4 sm:p-5">
+      {/* Bottom Section: Modular Homepage-Only Ad Cards Grid */}
+      <div className="space-y-4">
         <div className="flex items-center gap-2">
           <Megaphone className="h-4 w-4 text-amber-400" />
-          <div>
-            <h3 className="text-sm font-bold text-white">
-              Homepage-Only Ad Units (All Optional)
-            </h3>
-            <p className="text-[11px] text-zinc-400">
-              Rendered strictly on the Homepage (/) and automatically cleaned up on /video/:slug.
-            </p>
-          </div>
+          <h3 className="text-base font-bold text-white">
+            Homepage-Only Ad Units (All Optional)
+          </h3>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label className="text-xs font-medium text-zinc-300">
-                Popunder Script (HTML/JS)
-              </label>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {/* Popunder */}
+          <div className="rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 backdrop-blur-md">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-white">Popunder Script</span>
               <AdTogglePill
                 enabled={popunderEnabled}
                 onToggle={() => setPopunderEnabled((v) => !v)}
@@ -342,21 +358,20 @@ export function SiteSettingsForm() {
               />
             </div>
             <textarea
-              rows={3}
+              rows={4}
               value={popunderCode}
               onChange={(e) => setPopunderCode(e.target.value)}
               placeholder="<script>...</script>"
               className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none transition-opacity focus:border-amber-500 ${
-                popunderEnabled ? '' : 'opacity-60'
+                popunderEnabled ? '' : 'opacity-50'
               }`}
             />
           </div>
 
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label className="text-xs font-medium text-zinc-300">
-                Social Bar / Mobile Floating Popup Script (HTML/JS)
-              </label>
+          {/* Social Bar */}
+          <div className="rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 backdrop-blur-md">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-white">Social Bar / Floating</span>
               <AdTogglePill
                 enabled={socialBarEnabled}
                 onToggle={() => setSocialBarEnabled((v) => !v)}
@@ -364,21 +379,20 @@ export function SiteSettingsForm() {
               />
             </div>
             <textarea
-              rows={3}
+              rows={4}
               value={socialBarCode}
               onChange={(e) => setSocialBarCode(e.target.value)}
               placeholder="<script>...</script>"
               className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none transition-opacity focus:border-amber-500 ${
-                socialBarEnabled ? '' : 'opacity-60'
+                socialBarEnabled ? '' : 'opacity-50'
               }`}
             />
           </div>
 
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label className="text-xs font-medium text-zinc-300">
-                Native Banner Script (HTML/JS)
-              </label>
+          {/* Native Banner */}
+          <div className="rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 backdrop-blur-md">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-white">Native Banner</span>
               <AdTogglePill
                 enabled={nativeBannerEnabled}
                 onToggle={() => setNativeBannerEnabled((v) => !v)}
@@ -386,21 +400,20 @@ export function SiteSettingsForm() {
               />
             </div>
             <textarea
-              rows={3}
+              rows={4}
               value={nativeBannerCode}
               onChange={(e) => setNativeBannerCode(e.target.value)}
               placeholder="<!-- Native banner container & script -->"
               className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none transition-opacity focus:border-amber-500 ${
-                nativeBannerEnabled ? '' : 'opacity-60'
+                nativeBannerEnabled ? '' : 'opacity-50'
               }`}
             />
           </div>
 
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label className="text-xs font-medium text-zinc-300">
-                Side / Display Banner Script (HTML/JS)
-              </label>
+          {/* Side / Display Banner */}
+          <div className="rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 backdrop-blur-md">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-white">Side / Display Banner</span>
               <AdTogglePill
                 enabled={sidebarBannerEnabled}
                 onToggle={() => setSidebarBannerEnabled((v) => !v)}
@@ -408,37 +421,36 @@ export function SiteSettingsForm() {
               />
             </div>
             <textarea
-              rows={3}
+              rows={4}
               value={sidebarBannerCode}
               onChange={(e) => setSidebarBannerCode(e.target.value)}
               placeholder="<!-- Sidebar / display banner script -->"
               className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none transition-opacity focus:border-amber-500 ${
-                sidebarBannerEnabled ? '' : 'opacity-60'
+                sidebarBannerEnabled ? '' : 'opacity-50'
               }`}
             />
           </div>
-        </div>
 
-        <div>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <label className="text-xs font-medium text-zinc-300">
-              Smartlink URL (optional)
-            </label>
-            <AdTogglePill
-              enabled={smartlinkEnabled}
-              onToggle={() => setSmartlinkEnabled((v) => !v)}
-              label="Smartlink URL"
+          {/* Smartlink URL */}
+          <div className="rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 backdrop-blur-md md:col-span-2 lg:col-span-2">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-white">Smartlink URL</span>
+              <AdTogglePill
+                enabled={smartlinkEnabled}
+                onToggle={() => setSmartlinkEnabled((v) => !v)}
+                label="Smartlink URL"
+              />
+            </div>
+            <input
+              type="url"
+              value={smartlinkUrl}
+              onChange={(e) => setSmartlinkUrl(e.target.value)}
+              placeholder="https://..."
+              className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white outline-none transition-opacity focus:border-amber-500 ${
+                smartlinkEnabled ? '' : 'opacity-50'
+              }`}
             />
           </div>
-          <input
-            type="url"
-            value={smartlinkUrl}
-            onChange={(e) => setSmartlinkUrl(e.target.value)}
-            placeholder="https://..."
-            className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white outline-none transition-opacity focus:border-amber-500 ${
-              smartlinkEnabled ? '' : 'opacity-60'
-            }`}
-          />
         </div>
       </div>
 
@@ -446,7 +458,7 @@ export function SiteSettingsForm() {
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-black shadow-lg shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 text-sm font-extrabold text-black shadow-[0_0_25px_rgba(245,158,11,0.35)] hover:bg-amber-400 disabled:opacity-60"
         >
           <Save className="h-4 w-4" />
           {saving ? 'Saving...' : 'Save Settings'}

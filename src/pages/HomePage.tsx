@@ -13,6 +13,7 @@ import {
 import { supabase } from '../lib/supabase';
 import type { VideoWithSubCount } from '../types/database';
 import { Header } from '../components/Header';
+import { Footer } from '../components/Footer';
 import {
   HomepageFloatingScripts,
   HomepageNativeBanner,
@@ -348,7 +349,7 @@ export function HomePage() {
               </div>
               <button
                 type="button"
-                onClick={() => handleFilterSelect('fresh')}
+                onClick={() => navigate('/fresh')}
                 className="text-xs font-semibold text-amber-400 hover:text-amber-300"
               >
                 View all
@@ -466,6 +467,8 @@ export function HomePage() {
         {/* Side / Display Banners (Desktop side rails + mobile non-overlapping footer slot) */}
         <HomepageSideAndDisplayBanners />
       </main>
+
+      <Footer />
 
       {/* Click-Gate Toast Notification */}
       {toastMessage && (

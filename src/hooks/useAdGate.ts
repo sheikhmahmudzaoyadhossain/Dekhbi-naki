@@ -172,6 +172,12 @@ export function useAdGate() {
           if (error) console.error('Analytics log error:', error.message);
         });
 
+      void supabase
+        .rpc('increment_video_ad_click', { p_video_id: videoId })
+        .then(({ error }) => {
+          if (error) console.error('Ad click RPC error:', error.message);
+        });
+
       return { unlocked: false, clicksDone: nextClicks, clicksRequired };
     },
     [
