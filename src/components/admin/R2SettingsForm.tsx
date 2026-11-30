@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Check,
   Cloud,
@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Save,
   Sparkles,
+  Square,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import {
@@ -53,6 +54,8 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
 
   // Manual Sync State
   const [syncing, setSyncing] = useState(false);
+  const [stoppingSync, setStoppingSync] = useState(false);
+  const stopSyncRef = useRef(false);
   const [syncProgress, setSyncProgress] = useState({ current: 0, total: 0 });
   const [syncSummary, setSyncSummary] = useState<{
     synced: number;
@@ -140,6 +143,8 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
     }
 
     setSyncing(true);
+    setStoppingSync(false);
+    stopSyncRef.current = false;
     setSyncSummary(null);
     setErrorMsg(null);
 
@@ -206,27 +211,43 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
 
       let synced = 0;
       let failed = 0;
+      let completed = 0;
+      const BATCH_SIZE = 2;
 
-      for (let i = 0; i < tasks.length; i += 1) {
-        const task = tasks[i];
-        const mirroredUrl = await mirrorExternalUrlToR2(task.url, task.folder);
+      for (let i = 0; i < tasks.length; i += BATCH_SIZE) {
+        if (stopSyncRef.current) break;
 
-        if (mirroredUrl !== task.url) {
-          const { error: updateErr } = await supabase
-            .from(task.table)
-            .update({ [task.column]: mirroredUrl })
-            .eq('id', task.id);
+        const batch = tasks.slice(i, i + BATCH_SIZE);
+        await Promise.all(
+          batch.map(async (task) => {
+            const mirroredUrl = await mirrorExternalUrlToR2(task.url, task.folder);
 
-          if (updateErr) {
-            failed += 1;
-          } else {
-            synced += 1;
-          }
-        } else {
-          failed += 1;
-        }
+            if (mirroredUrl !== task.url) {
+              const updatePayload: Record<string, string> = {
+                [task.column]: mirroredUrl,
+              };
+              if (task.table === 'sub_videos' && task.column === 'video_url' && !isImageLikeUrl(mirroredUrl)) {
+                updatePayload.video_type = 'direct';
+              }
 
-        setSyncProgress({ current: i + 1, total: tasks.length });
+              const { error: updateErr } = await supabase
+                .from(task.table)
+                .update(updatePayload)
+                .eq('id', task.id);
+
+              if (updateErr) {
+                failed += 1;
+              } else {
+                synced += 1;
+              }
+            } else {
+              failed += 1;
+            }
+
+            completed += 1;
+            setSyncProgress({ current: completed, total: tasks.length });
+          })
+        );
       }
 
       setSyncSummary({ synced, skipped, failed });
@@ -235,6 +256,8 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
       setErrorMsg(err instanceof Error ? err.message : 'Sync failed');
     } finally {
       setSyncing(false);
+      setStoppingSync(false);
+      stopSyncRef.current = false;
     }
   };
 
@@ -351,17 +374,34 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
             </p>
           </div>
 
-          <button
-            type="button"
-            disabled={syncing || !usage.connected}
-            onClick={() => void handleSyncAllToR2()}
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-extrabold text-black shadow-[0_0_25px_rgba(245,158,11,0.35)] transition-all hover:bg-amber-400 disabled:opacity-50"
-          >
-            <Cloud className="h-4 w-4" />
-            {syncing
-              ? `Syncing ${syncProgress.current} / ${syncProgress.total}...`
-              : 'Sync All to R2'}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              disabled={syncing || !usage.connected}
+              onClick={() => void handleSyncAllToR2()}
+              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-extrabold text-black shadow-[0_0_25px_rgba(245,158,11,0.35)] transition-all hover:bg-amber-400 disabled:opacity-50"
+            >
+              <Cloud className="h-4 w-4" />
+              {syncing
+                ? `Syncing ${syncProgress.current} / ${syncProgress.total}...`
+                : 'Sync All to R2'}
+            </button>
+
+            {syncing && (
+              <button
+                type="button"
+                disabled={stoppingSync}
+                onClick={() => {
+                  stopSyncRef.current = true;
+                  setStoppingSync(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/15 px-4 py-2.5 text-xs font-bold text-red-300 hover:bg-red-500/25 disabled:opacity-60"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+                {stoppingSync ? 'Stopping...' : 'Stop Sync'}
+              </button>
+            )}
+          </div>
         </div>
 
         {syncing && syncProgress.total > 0 && (

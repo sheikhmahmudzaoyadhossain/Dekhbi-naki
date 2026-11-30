@@ -15,11 +15,7 @@ interface ConfiguredR2 {
   client: S3Client;
 }
 
-const GOOGLE_DRIVE_HOSTS = [
-  'drive.google.com',
-  'docs.google.com',
-  'googleusercontent.com',
-];
+const GOOGLE_DRIVE_HOSTS = ['drive.google.com', 'docs.google.com'];
 
 const MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -187,23 +183,33 @@ export async function mirrorExternalUrlToR2(
       return trimmed;
     }
 
-    // Try Cloudflare Pages Function proxy first to bypass CORS
+    // Try Cloudflare Pages Function proxy first (handles CORS + embed-to-MP4 extraction)
     let response: Response | null = null;
+    let proxyHandled = false;
     try {
       const proxyRes = await fetch(
         `/api/proxy-media?url=${encodeURIComponent(trimmed)}`
       );
-      const proxyType = proxyRes.headers.get('content-type') || '';
-      if (proxyRes.ok && !proxyType.includes('text/html')) {
+      const proxyType = (proxyRes.headers.get('content-type') || '').toLowerCase();
+      if (proxyRes.ok && !proxyType.includes('text/html') && !proxyType.includes('application/json')) {
         response = proxyRes;
+        proxyHandled = true;
+      } else if (proxyRes.status === 422) {
+        // Proxy ran and confirmed no extractable media stream exists
+        console.warn(`No extractable stream found for ${trimmed}`);
+        return trimmed;
+      } else if (proxyRes.status !== 404 && !proxyType.includes('text/html')) {
+        // Proxy ran but upstream failed
+        proxyHandled = true;
       }
     } catch {
       // Proxy unavailable (e.g. local Vite dev without Pages Functions)
     }
 
-    if (!response) {
+    if (!response && !proxyHandled) {
       const directRes = await fetch(trimmed);
-      if (directRes.ok) {
+      const directType = (directRes.headers.get('content-type') || '').toLowerCase();
+      if (directRes.ok && !directType.includes('text/html')) {
         response = directRes;
       }
     }
@@ -214,8 +220,10 @@ export async function mirrorExternalUrlToR2(
     }
 
     const contentType = response.headers.get('content-type');
-    const ext = inferExtension(contentType, trimmed, folder);
-    const fileKey = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const isImage = Boolean(contentType?.toLowerCase().startsWith('image/'));
+    const effectiveFolder = isImage ? 'thumbnails' : folder;
+    const ext = inferExtension(contentType, trimmed, effectiveFolder);
+    const fileKey = `${effectiveFolder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
     const body = new Uint8Array(await response.arrayBuffer());
 
     await configuredR2.client.send(
@@ -223,7 +231,7 @@ export async function mirrorExternalUrlToR2(
         Bucket: configuredR2.bucket,
         Key: fileKey,
         Body: body,
-        ContentType: contentType || (folder === 'videos' ? 'video/mp4' : 'image/jpeg'),
+        ContentType: contentType || (effectiveFolder === 'videos' ? 'video/mp4' : 'image/jpeg'),
       })
     );
 
