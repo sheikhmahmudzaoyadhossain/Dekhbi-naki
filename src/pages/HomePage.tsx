@@ -44,6 +44,12 @@ export function HomePage() {
   const { triggerGate } = useAdGate();
 
   useEffect(() => {
+    const directVideoId = searchParams.get('v')?.trim();
+    if (directVideoId) {
+      navigate(`/v/${encodeURIComponent(directVideoId)}`, { replace: true });
+      return;
+    }
+
     const paramFilter = searchParams.get('filter') as FilterTab | null;
     if (
       paramFilter &&
@@ -51,7 +57,7 @@ export function HomePage() {
     ) {
       setActiveFilter(paramFilter);
     }
-  }, [searchParams]);
+  }, [searchParams, navigate]);
 
   useEffect(() => {
     let active = true;

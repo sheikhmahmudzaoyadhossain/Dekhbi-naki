@@ -74,7 +74,7 @@ function SubVideoPreviewBackground({ sub }: { sub: SubVideo }) {
 }
 
 export function VideoDetailPage() {
-  const { slug } = useParams<{ slug: string }>();
+  const { slug, id } = useParams<{ slug?: string; id?: string }>();
   const navigate = useNavigate();
   const [video, setVideo] = useState<Video | null>(null);
   const [subVideos, setSubVideos] = useState<SubVideo[]>([]);
@@ -88,14 +88,21 @@ export function VideoDetailPage() {
   useEffect(() => {
     let active = true;
     async function loadVideo() {
-      if (!slug) return;
+      const lookup = (id ?? slug ?? '').trim();
+      if (!lookup) return;
       setLoading(true);
       setPlayingSubIds({});
+
+      const isUuid =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          lookup
+        );
+      const column = id && isUuid ? 'id' : 'slug';
 
       const { data: videoData, error } = await supabase
         .from('videos')
         .select('*')
-        .eq('slug', slug)
+        .eq(column, lookup)
         .maybeSingle();
 
       if (!active) return;
@@ -109,6 +116,7 @@ export function VideoDetailPage() {
 
       const typedVideo = videoData as Video;
       setVideo(typedVideo);
+      document.title = `${typedVideo.title} — Dekhbi Naki`;
 
       const { data: subsData } = await supabase
         .from('sub_videos')
@@ -133,7 +141,7 @@ export function VideoDetailPage() {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, id]);
 
   useEffect(() => {
     if (!toastMessage) return;

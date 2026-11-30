@@ -18,6 +18,7 @@ export function App() {
             <Route path="/latest" element={<VideoListPage mode="latest" />} />
             <Route path="/most-viewed" element={<VideoListPage mode="most_viewed" />} />
             <Route path="/fresh" element={<VideoListPage mode="fresh" />} />
+            <Route path="/v/:id" element={<VideoDetailPage />} />
             <Route path="/video/:slug" element={<VideoDetailPage />} />
             <Route path="/admin" element={<AdminPage />} />
           </Routes>
