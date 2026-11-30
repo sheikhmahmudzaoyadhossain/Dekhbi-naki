@@ -26,8 +26,25 @@ function unescapeUrl(raw: string): string {
     .trim();
 }
 
+function extractSetCookieHeader(headers: Headers): string {
+  const anyHeaders = headers as Headers & { getSetCookie?: () => string[] };
+  if (typeof anyHeaders.getSetCookie === 'function') {
+    const list = anyHeaders.getSetCookie();
+    if (list.length > 0) {
+      return list.map((c) => c.split(';')[0]).join('; ');
+    }
+  }
+  const single = headers.get('set-cookie');
+  if (!single) return '';
+  return single
+    .split(/,(?=[^;]+?=)/)
+    .map((c) => c.split(';')[0].trim())
+    .filter(Boolean)
+    .join('; ');
+}
+
 function extractBloggerVideoUrl(html: string): string | null {
-  // 1. Try parsing VIDEO_CONFIG = {...}
+  // 1. Legacy VIDEO_CONFIG JSON format
   const configMatch = html.match(/VIDEO_CONFIG\s*=\s*(\{[\s\S]*?\})\s*;?\s*(?:<\/script>|$)/i);
   if (configMatch?.[1]) {
     try {
@@ -35,7 +52,6 @@ function extractBloggerVideoUrl(html: string): string | null {
         streams?: Array<{ play_url?: string; format_id?: number }>;
       };
       if (Array.isArray(config.streams) && config.streams.length > 0) {
-        // Prefer highest format_id (usually 22 = 720p MP4, 18 = 360p MP4)
         const sorted = [...config.streams]
           .filter((s) => typeof s.play_url === 'string' && s.play_url.length > 0)
           .sort((a, b) => (b.format_id ?? 0) - (a.format_id ?? 0));
@@ -44,39 +60,49 @@ function extractBloggerVideoUrl(html: string): string | null {
         }
       }
     } catch {
-      // Fallback to regex extraction below
+      // Continue to modern WIZ/HTML-entity extraction
     }
   }
 
-  // 2. Fallback: extract play_url or googlevideo.com/videoplayback directly
-  const playUrlMatch = html.match(/"play_url"\s*:\s*"([^"]+)"/i);
-  if (playUrlMatch?.[1]) {
-    return unescapeUrl(playUrlMatch[1]);
+  // 2. Modern Blogger video.g format: &quot;https://...googlevideo.com/videoplayback?...&quot;
+  const decoded = html.replace(/&quot;/g, '"');
+  const rawMatches = [
+    ...decoded.matchAll(
+      /https?:\\?\/\\?\/[^"'\s<>]*?googlevideo\.com\\?\/videoplayback[^"'\s<>]*/gi
+    ),
+  ].map((m) => unescapeUrl(m[0]));
+
+  if (rawMatches.length > 0) {
+    // Prefer MP4 itags (22 = 720p, 37 = 1080p, 59 = 480p, 18 = 360p) over UMP/init URLs
+    const mp4Candidates = rawMatches.filter((u) =>
+      /[?&]itag=(?:22|37|59|18)\b/.test(u)
+    );
+    const pool = mp4Candidates.length > 0 ? mp4Candidates : rawMatches;
+    const preferHd = pool.find((u) => /[?&]itag=22\b/.test(u));
+    return preferHd ?? pool[0];
   }
 
-  const googleVideoMatch = html.match(
-    /https?:\\?\/\\?\/[^"'\s<>]*googlevideo\.com\\?\/videoplayback[^"'\s<>]*/i
-  );
-  if (googleVideoMatch?.[0]) {
-    return unescapeUrl(googleVideoMatch[0]);
+  // 3. Fallback: "play_url":"..."
+  const playUrlMatch = decoded.match(/"play_url"\s*:\s*"([^"]+)"/i);
+  if (playUrlMatch?.[1]) {
+    return unescapeUrl(playUrlMatch[1]);
   }
 
   return null;
 }
 
 function extractGenericHtml5VideoUrl(html: string, baseUrl: string): string | null {
+  const decoded = html.replace(/&quot;/g, '"');
   const candidates: string[] = [];
 
-  // <source src="..."> or <video src="...">
   const tagRegex = /<(?:video|source)\b[^>]*?\bsrc=["']([^"']+)["']/gi;
   let match: RegExpExecArray | null;
-  while ((match = tagRegex.exec(html)) !== null) {
+  while ((match = tagRegex.exec(decoded)) !== null) {
     if (match[1]) candidates.push(match[1]);
   }
 
-  // Direct .mp4 / .webm / .mov URLs anywhere in HTML/scripts
   const directRegex = /https?:\/\/[^"'\s<>\\]+\.(?:mp4|webm|mov)(?:\?[^"'\s<>\\]*)?/gi;
-  while ((match = directRegex.exec(html)) !== null) {
+  while ((match = directRegex.exec(decoded)) !== null) {
     if (match[0]) candidates.push(match[0]);
   }
 
@@ -160,18 +186,21 @@ export async function onRequest(context: { request: Request }): Promise<Response
   }
 
   try {
+    const isBlogger = parsedTarget.hostname.toLowerCase().includes('blogger.com');
     const upstream = await fetch(parsedTarget.toString(), {
       method: 'GET',
       redirect: 'follow',
       headers: {
         'User-Agent': BROWSER_USER_AGENT,
-        Accept: '*/*',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+        Referer: isBlogger ? 'https://www.blogger.com/' : parsedTarget.origin,
       },
     });
 
     if (!upstream.ok || !upstream.body) {
       return new Response(
-        JSON.stringify({ error: `Upstream returned ${upstream.status}` }),
+        JSON.stringify({ error: `Upstream returned ${upstream.status} ${upstream.statusText}` }),
         {
           status: upstream.status || 502,
           headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
@@ -181,7 +210,6 @@ export async function onRequest(context: { request: Request }): Promise<Response
 
     const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
 
-    // Direct media stream (image/*, video/*, application/octet-stream)
     if (
       contentType.startsWith('image/') ||
       contentType.startsWith('video/') ||
@@ -190,8 +218,8 @@ export async function onRequest(context: { request: Request }): Promise<Response
       return streamUpstreamResponse(upstream);
     }
 
-    // HTML embed page -> attempt Blogger or generic HTML5 video extraction
     if (contentType.includes('text/html')) {
+      const cookieHeader = extractSetCookieHeader(upstream.headers);
       const html = await upstream.text();
       const extractedUrl =
         extractBloggerVideoUrl(html) ||
@@ -207,19 +235,27 @@ export async function onRequest(context: { request: Request }): Promise<Response
         );
       }
 
+      const mediaHeaders: Record<string, string> = {
+        'User-Agent': BROWSER_USER_AGENT,
+        Accept: '*/*',
+        'Accept-Language': 'en-US,en;q=0.9',
+        Referer: isBlogger ? 'https://www.blogger.com/' : parsedTarget.origin,
+      };
+      if (cookieHeader) {
+        mediaHeaders.Cookie = cookieHeader;
+      }
+
       const mediaRes = await fetch(extractedUrl, {
         method: 'GET',
         redirect: 'follow',
-        headers: {
-          'User-Agent': BROWSER_USER_AGENT,
-          Referer: parsedTarget.origin,
-          Accept: '*/*',
-        },
+        headers: mediaHeaders,
       });
 
       if (!mediaRes.ok || !mediaRes.body) {
         return new Response(
-          JSON.stringify({ error: `Extracted stream returned ${mediaRes.status}` }),
+          JSON.stringify({
+            error: `Extracted stream returned ${mediaRes.status} ${mediaRes.statusText}`,
+          }),
           {
             status: mediaRes.status || 502,
             headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
@@ -230,7 +266,7 @@ export async function onRequest(context: { request: Request }): Promise<Response
       const mediaType = (mediaRes.headers.get('content-type') || '').toLowerCase();
       if (mediaType.includes('text/html')) {
         return new Response(
-          JSON.stringify({ error: 'No extractable video stream found' }),
+          JSON.stringify({ error: 'Extracted stream returned HTML instead of media' }),
           {
             status: 422,
             headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
@@ -241,7 +277,6 @@ export async function onRequest(context: { request: Request }): Promise<Response
       return streamUpstreamResponse(mediaRes, 'video/mp4');
     }
 
-    // Other non-HTML binary responses
     return streamUpstreamResponse(upstream);
   } catch (err) {
     return new Response(

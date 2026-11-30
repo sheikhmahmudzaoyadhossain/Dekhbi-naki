@@ -159,51 +159,63 @@ export async function uploadMediaFile(
   return publicData.publicUrl;
 }
 
+export interface MirrorResult {
+  url: string;
+  mirrored: boolean;
+  error?: string;
+}
+
 /**
- * Mirrors an external image or video URL to Cloudflare R2 via /api/proxy-media
- * (falling back to direct fetch locally). Skips empty URLs, disabled R2,
- * Google Drive links, and URLs already hosted on the configured R2 public_url.
+ * Mirrors an external image or video URL to Cloudflare R2 via /api/proxy-media,
+ * returning both the resulting URL and any failure reason for diagnostics.
  */
-export async function mirrorExternalUrlToR2(
+export async function mirrorExternalUrlToR2WithResult(
   url: string,
   folder: 'thumbnails' | 'videos'
-): Promise<string> {
+): Promise<MirrorResult> {
   const trimmed = url.trim();
-  if (!trimmed) return url;
+  if (!trimmed) return { url, mirrored: false };
 
   try {
     const configuredR2 = await getConfiguredR2();
-    if (!configuredR2) return trimmed;
+    if (!configuredR2) return { url: trimmed, mirrored: false, error: 'R2 not configured' };
 
-    if (isGoogleDriveUrl(trimmed)) {
-      return trimmed;
+    if (isGoogleDriveUrl(trimmed) || trimmed.startsWith(configuredR2.basePublicUrl)) {
+      return { url: trimmed, mirrored: false };
     }
 
-    if (trimmed.startsWith(configuredR2.basePublicUrl)) {
-      return trimmed;
-    }
-
-    // Try Cloudflare Pages Function proxy first (handles CORS + embed-to-MP4 extraction)
     let response: Response | null = null;
     let proxyHandled = false;
+    let failureReason: string | undefined;
+
     try {
       const proxyRes = await fetch(
         `/api/proxy-media?url=${encodeURIComponent(trimmed)}`
       );
       const proxyType = (proxyRes.headers.get('content-type') || '').toLowerCase();
-      if (proxyRes.ok && !proxyType.includes('text/html') && !proxyType.includes('application/json')) {
+
+      if (
+        proxyRes.ok &&
+        !proxyType.includes('text/html') &&
+        !proxyType.includes('application/json')
+      ) {
         response = proxyRes;
         proxyHandled = true;
-      } else if (proxyRes.status === 422) {
-        // Proxy ran and confirmed no extractable media stream exists
-        console.warn(`No extractable stream found for ${trimmed}`);
-        return trimmed;
       } else if (proxyRes.status !== 404 && !proxyType.includes('text/html')) {
-        // Proxy ran but upstream failed
         proxyHandled = true;
+        let detail = `${proxyRes.status} ${proxyRes.statusText}`.trim();
+        if (proxyType.includes('application/json')) {
+          try {
+            const json = (await proxyRes.json()) as { error?: string };
+            if (json.error) detail = `${proxyRes.status} ${json.error}`;
+          } catch {
+            // Ignore JSON parse error
+          }
+        }
+        failureReason = detail;
       }
-    } catch {
-      // Proxy unavailable (e.g. local Vite dev without Pages Functions)
+    } catch (proxyErr) {
+      failureReason = proxyErr instanceof Error ? proxyErr.message : 'Proxy fetch error';
     }
 
     if (!response && !proxyHandled) {
@@ -211,12 +223,15 @@ export async function mirrorExternalUrlToR2(
       const directType = (directRes.headers.get('content-type') || '').toLowerCase();
       if (directRes.ok && !directType.includes('text/html')) {
         response = directRes;
+      } else {
+        failureReason = `${directRes.status} ${directRes.statusText || 'HTML/Blocked'}`.trim();
       }
     }
 
     if (!response) {
-      console.warn(`Unable to fetch remote media for R2 mirroring: ${trimmed}`);
-      return trimmed;
+      const reason = failureReason || 'Unable to fetch remote media';
+      console.warn(`R2 mirror failed (${reason}): ${trimmed}`);
+      return { url: trimmed, mirrored: false, error: `${reason} on ${trimmed}` };
     }
 
     const contentType = response.headers.get('content-type');
@@ -235,11 +250,25 @@ export async function mirrorExternalUrlToR2(
       })
     );
 
-    return `${configuredR2.basePublicUrl}/${fileKey}`;
+    return { url: `${configuredR2.basePublicUrl}/${fileKey}`, mirrored: true };
   } catch (err) {
-    console.warn('R2 mirroring failed, falling back to original URL:', err);
-    return trimmed;
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn('R2 mirroring failed, falling back to original URL:', msg);
+    return { url: trimmed, mirrored: false, error: `${msg} on ${trimmed}` };
   }
+}
+
+/**
+ * Mirrors an external image or video URL to Cloudflare R2 via /api/proxy-media
+ * (falling back to direct fetch locally). Skips empty URLs, disabled R2,
+ * Google Drive links, and URLs already hosted on the configured R2 public_url.
+ */
+export async function mirrorExternalUrlToR2(
+  url: string,
+  folder: 'thumbnails' | 'videos'
+): Promise<string> {
+  const result = await mirrorExternalUrlToR2WithResult(url, folder);
+  return result.url;
 }
 
 /**

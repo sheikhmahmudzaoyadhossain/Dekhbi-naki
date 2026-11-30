@@ -14,7 +14,7 @@ import { supabase } from '../../lib/supabase';
 import {
   getR2StorageUsage,
   isExternalMirrorableUrl,
-  mirrorExternalUrlToR2,
+  mirrorExternalUrlToR2WithResult,
   type R2StorageUsage,
 } from '../../lib/storageUpload';
 import type { R2Settings } from '../../types/database';
@@ -61,6 +61,7 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
     synced: number;
     skipped: number;
     failed: number;
+    lastError?: string;
   } | null>(null);
 
   const refreshUsage = useCallback(async () => {
@@ -212,6 +213,7 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
       let synced = 0;
       let failed = 0;
       let completed = 0;
+      let lastError: string | undefined;
       const BATCH_SIZE = 2;
 
       for (let i = 0; i < tasks.length; i += BATCH_SIZE) {
@@ -220,13 +222,13 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
         const batch = tasks.slice(i, i + BATCH_SIZE);
         await Promise.all(
           batch.map(async (task) => {
-            const mirroredUrl = await mirrorExternalUrlToR2(task.url, task.folder);
+            const result = await mirrorExternalUrlToR2WithResult(task.url, task.folder);
 
-            if (mirroredUrl !== task.url) {
+            if (result.mirrored && result.url !== task.url) {
               const updatePayload: Record<string, string> = {
-                [task.column]: mirroredUrl,
+                [task.column]: result.url,
               };
-              if (task.table === 'sub_videos' && task.column === 'video_url' && !isImageLikeUrl(mirroredUrl)) {
+              if (task.table === 'sub_videos' && task.column === 'video_url' && !isImageLikeUrl(result.url)) {
                 updatePayload.video_type = 'direct';
               }
 
@@ -237,11 +239,13 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
 
               if (updateErr) {
                 failed += 1;
+                lastError = `DB update failed: ${updateErr.message}`;
               } else {
                 synced += 1;
               }
             } else {
               failed += 1;
+              if (result.error) lastError = result.error;
             }
 
             completed += 1;
@@ -250,7 +254,7 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
         );
       }
 
-      setSyncSummary({ synced, skipped, failed });
+      setSyncSummary({ synced, skipped, failed, lastError });
       await refreshUsage();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Sync failed');
@@ -421,12 +425,19 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
         )}
 
         {syncSummary && (
-          <div className="mt-4 flex flex-wrap gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
-            <span>Synced: {syncSummary.synced}</span>
-            <span>•</span>
-            <span>Skipped (Drive/R2): {syncSummary.skipped}</span>
-            <span>•</span>
-            <span>Failed: {syncSummary.failed}</span>
+          <div className="mt-4 space-y-2">
+            <div className="flex flex-wrap gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
+              <span>Synced: {syncSummary.synced}</span>
+              <span>•</span>
+              <span>Skipped (Drive/R2): {syncSummary.skipped}</span>
+              <span>•</span>
+              <span>Failed: {syncSummary.failed}</span>
+            </div>
+            {syncSummary.failed > 0 && syncSummary.lastError && (
+              <div className="truncate rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-300">
+                Last error: {syncSummary.lastError}
+              </div>
+            )}
           </div>
         )}
       </div>

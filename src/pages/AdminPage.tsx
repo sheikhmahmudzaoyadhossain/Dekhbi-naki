@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { getR2StorageUsage, type R2StorageUsage } from '../lib/storageUpload';
+import { useSiteSettings } from '../context/SiteSettingsContext';
 import type { AnalyticsEvent, Category, VideoWithSubCount } from '../types/database';
 import { AdminLogin } from '../components/admin/AdminLogin';
 import { AdminDashboard } from '../components/admin/AdminDashboard';
@@ -24,7 +25,13 @@ import { SiteSettingsForm } from '../components/admin/SiteSettingsForm';
 type AdminTab = 'dashboard' | 'videos' | 'categories' | 'r2' | 'settings';
 
 export function AdminPage() {
+  const { settings } = useSiteSettings();
+  const [logoError, setLogoError] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [settings.logo_url]);
   const [authLoading, setAuthLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
 
@@ -120,11 +127,20 @@ export function AdminPage() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           {/* Left: Dekhbi Naki Admin Logo */}
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-black shadow-lg shadow-amber-500/25">
-              <TrendingUp className="h-4 w-4 stroke-[2.5]" />
-            </div>
+            {settings.logo_url && !logoError ? (
+              <img
+                src={settings.logo_url}
+                alt={settings.site_name}
+                onError={() => setLogoError(true)}
+                className="h-8 w-8 rounded-lg object-contain"
+              />
+            ) : (
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-black shadow-lg shadow-amber-500/25">
+                <TrendingUp className="h-4 w-4 stroke-[2.5]" />
+              </div>
+            )}
             <span className="text-base font-extrabold tracking-tight text-white">
-              Dekhbi Naki <span className="text-amber-400">Admin</span>
+              {settings.site_name} <span className="text-amber-400">Admin</span>
             </span>
           </div>
 
