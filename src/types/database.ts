@@ -61,7 +61,11 @@ export interface Video {
 }
 
 export interface VideoWithSubCount extends Video {
-  sub_videos?: { count: number }[];
+  sub_videos?: Array<{
+    count?: number;
+    video_url?: string;
+    video_type?: VideoType;
+  }>;
 }
 
 export interface SubVideo {

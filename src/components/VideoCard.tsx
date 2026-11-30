@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { Eye, Play } from 'lucide-react';
+import { isDirectVideoFile } from './VideoPlayer';
 import type { VideoWithSubCount } from '../types/database';
 
 interface VideoCardProps {
@@ -21,25 +23,55 @@ export function formatCompactViews(views: number): string {
   return String(views);
 }
 
+function withTimeFragment(url: string): string {
+  return url.includes('#t=') ? url : `${url}#t=1`;
+}
+
 export function VideoCard({
   video,
   variant = 'trending',
   onCardClick,
 }: VideoCardProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [video.thumbnail_url]);
+
+  const hasThumb = Boolean(video.thumbnail_url?.trim()) && !imgFailed;
+  const firstDirectSub = video.sub_videos?.find(
+    (s) =>
+      s.video_url &&
+      (s.video_type === 'direct' || isDirectVideoFile(s.video_url))
+  );
+
   return (
     <button
       type="button"
       onClick={() => onCardClick(video)}
       className="group flex w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#141418] text-left transition-all duration-300 hover:-translate-y-1 hover:border-amber-500/50 hover:shadow-[0_10px_30px_rgba(245,158,11,0.12)] focus:outline-none focus:ring-2 focus:ring-amber-500/40"
     >
-      {/* 16:9 Thumbnail */}
+      {/* 16:9 Thumbnail or Direct Video Frame Fallback */}
       <div className="relative aspect-video w-full overflow-hidden bg-zinc-950">
-        <img
-          src={video.thumbnail_url}
-          alt={video.title}
-          loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-        />
+        {hasThumb ? (
+          <img
+            src={video.thumbnail_url}
+            alt={video.title}
+            loading="lazy"
+            onError={() => setImgFailed(true)}
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+        ) : firstDirectSub?.video_url ? (
+          <video
+            src={withTimeFragment(firstDirectSub.video_url)}
+            preload="metadata"
+            muted
+            playsInline
+            className="pointer-events-none h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="h-full w-full bg-zinc-950" />
+        )}
 
         {/* Subtle gradient */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#141418]/75 via-transparent to-black/20" />

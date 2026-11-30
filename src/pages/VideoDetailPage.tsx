@@ -38,11 +38,26 @@ export function isImageUrl(url: string): boolean {
   return false;
 }
 
+function withTimeFragment(url: string): string {
+  return url.includes('#t=') ? url : `${url}#t=1`;
+}
+
 function SubVideoPreviewBackground({ sub }: { sub: SubVideo }) {
   const [failed, setFailed] = useState(false);
 
   if (failed) {
     return <div className="absolute inset-0 bg-black" />;
+  }
+
+  if (sub.thumbnail_url?.trim()) {
+    return (
+      <img
+        src={sub.thumbnail_url}
+        alt=""
+        onError={() => setFailed(true)}
+        className="h-full w-full object-cover opacity-85 transition-transform duration-500 group-hover:scale-105"
+      />
+    );
   }
 
   const driveId = extractGoogleDriveFileId(sub.video_url);
@@ -60,12 +75,25 @@ function SubVideoPreviewBackground({ sub }: { sub: SubVideo }) {
   if (sub.video_type === 'direct' || isDirectVideoFile(sub.video_url)) {
     return (
       <video
-        src={`${sub.video_url}#t=0.5`}
+        src={withTimeFragment(sub.video_url)}
         preload="metadata"
         playsInline
         muted
         onError={() => setFailed(true)}
-        className="h-full w-full object-cover opacity-85 transition-transform duration-500 group-hover:scale-105"
+        className="pointer-events-none h-full w-full object-cover opacity-85 transition-transform duration-500 group-hover:scale-105"
+      />
+    );
+  }
+
+  if (sub.video_url.toLowerCase().includes('blogger.com/video.g')) {
+    return (
+      <video
+        src={withTimeFragment(`/api/proxy-media?url=${encodeURIComponent(sub.video_url)}`)}
+        preload="metadata"
+        playsInline
+        muted
+        onError={() => setFailed(true)}
+        className="pointer-events-none h-full w-full object-cover opacity-85 transition-transform duration-500 group-hover:scale-105"
       />
     );
   }

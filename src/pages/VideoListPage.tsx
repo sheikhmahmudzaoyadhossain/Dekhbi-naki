@@ -77,7 +77,7 @@ export function VideoListPage({ mode }: VideoListPageProps) {
       setLoading(true);
       const { data, error } = await supabase
         .from('videos')
-        .select('*, sub_videos(count)')
+        .select('*, sub_videos(video_url, video_type)')
         .eq('is_published', true)
         .order('created_at', { ascending: false });
 
