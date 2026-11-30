@@ -114,22 +114,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     return response;
   }
 
-  const title = escapeAttr(video.title || 'Dekhbi Naki');
-  const description = escapeAttr('Watch full video on Dekhbi Naki');
   const imageUrl = escapeAttr(normalizeImageUrl(video.thumbnail_url));
-  const shareUrl = escapeAttr(
-    `${url.origin}/v/${encodeURIComponent(video.id)}`
-  );
 
   const metaTags = [
-    `<meta property="og:title" content="${title}" />`,
-    `<meta property="og:description" content="${description}" />`,
     imageUrl ? `<meta property="og:image" content="${imageUrl}" />` : '',
-    `<meta property="og:url" content="${shareUrl}" />`,
-    `<meta property="og:type" content="website" />`,
+    imageUrl ? `<meta property="og:image:width" content="1280" />` : '',
+    imageUrl ? `<meta property="og:image:height" content="720" />` : '',
     `<meta name="twitter:card" content="summary_large_image" />`,
-    `<meta name="twitter:title" content="${title}" />`,
-    `<meta name="twitter:description" content="${description}" />`,
     imageUrl ? `<meta name="twitter:image" content="${imageUrl}" />` : '',
   ]
     .filter(Boolean)
@@ -138,7 +129,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   const rewriter = new HTMLRewriter()
     .on('title', {
       element(el) {
-        el.setInnerContent(`${video!.title || 'Dekhbi Naki'} — Dekhbi Naki`);
+        el.setInnerContent('');
       },
     })
     .on('meta[property^="og:"]', {
@@ -147,6 +138,11 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       },
     })
     .on('meta[name^="twitter:"]', {
+      element(el) {
+        el.remove();
+      },
+    })
+    .on('meta[name="description"]', {
       element(el) {
         el.remove();
       },
