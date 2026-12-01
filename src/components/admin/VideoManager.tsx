@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useMemo, useState, type ChangeEvent, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -17,7 +17,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { useConfirm } from '../../context/ConfirmContext';
 import {
-  deleteFileFromR2,
+  deleteFromR2IfManaged,
   mirrorExternalUrlToR2,
   uploadMediaFile,
 } from '../../lib/storageUpload';
@@ -33,6 +33,7 @@ import type {
 interface VideoManagerProps {
   videos: VideoWithSubCount[];
   categories: Category[];
+  onVideosChange: Dispatch<SetStateAction<VideoWithSubCount[]>>;
   onRefresh: () => Promise<void>;
 }
 
@@ -45,10 +46,11 @@ function slugify(text: string): string {
     .replace(/-+/g, '-');
 }
 
-export function VideoManager({ videos, categories, onRefresh }: VideoManagerProps) {
+export function VideoManager({ videos, categories, onVideosChange, onRefresh }: VideoManagerProps) {
   const confirm = useConfirm();
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [listError, setListError] = useState<string | null>(null);
 
   const [editingVideo, setEditingVideo] = useState<Video | null>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -245,23 +247,35 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
     });
     if (!confirmed) return;
 
+    setListError(null);
+    const previousVideos = videos;
+
+    // 1. Instant Optimistic UI Removal (0ms)
+    onVideosChange((prev) => prev.filter((v) => v.id !== video.id));
+
+    // 2. Collect sub_videos URLs for background R2 cleanup, then delete from Supabase
     const { data: subsData } = await supabase
       .from('sub_videos')
       .select('video_url, thumbnail_url')
       .eq('video_id', video.id);
 
-    const urlsToDelete: (string | null | undefined)[] = [video.thumbnail_url];
+    const r2Urls: (string | null | undefined)[] = [video.thumbnail_url];
     if (subsData) {
       for (const s of subsData) {
-        urlsToDelete.push(s.video_url, s.thumbnail_url);
+        r2Urls.push(s.video_url, s.thumbnail_url);
       }
     }
-    await Promise.all(urlsToDelete.map((u) => deleteFileFromR2(u)));
 
     const { error } = await supabase.from('videos').delete().eq('id', video.id);
-    if (!error) {
-      await onRefresh();
+    if (error) {
+      // Rollback optimistic removal on Supabase error
+      onVideosChange(previousVideos);
+      setListError(`Failed to delete "${video.title}": ${error.message}`);
+      return;
     }
+
+    // 3. Non-blocking background R2 cleanup
+    void Promise.allSettled(r2Urls.map((u) => deleteFromR2IfManaged(u)));
   };
 
   const handleAddSubVideo = async () => {
@@ -312,16 +326,39 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
     });
     if (!confirmed) return;
 
-    await Promise.all([
-      deleteFileFromR2(sub.video_url),
-      deleteFileFromR2(sub.thumbnail_url),
-    ]);
+    setFormError(null);
+    const previousSubs = subVideos;
+    const previousVideos = videos;
 
+    // 1. Instant Optimistic UI Removal + decrement parent part count
+    setSubVideos((prev) => prev.filter((s) => s.id !== sub.id));
+    onVideosChange((prev) =>
+      prev.map((v) =>
+        v.id === sub.video_id
+          ? {
+              ...v,
+              sub_videos: [
+                { count: Math.max(0, (v.sub_videos?.[0]?.count ?? 1) - 1) },
+              ],
+            }
+          : v
+      )
+    );
+
+    // 2. Fast Supabase Delete (rollback on error)
     const { error } = await supabase.from('sub_videos').delete().eq('id', sub.id);
-    if (!error) {
-      setSubVideos((prev) => prev.filter((s) => s.id !== sub.id));
-      await onRefresh();
+    if (error) {
+      setSubVideos(previousSubs);
+      onVideosChange(previousVideos);
+      setFormError(`Failed to delete part: ${error.message}`);
+      return;
     }
+
+    // 3. Non-blocking background R2 cleanup
+    void Promise.allSettled([
+      deleteFromR2IfManaged(sub.video_url),
+      deleteFromR2IfManaged(sub.thumbnail_url),
+    ]);
   };
 
   const handleMoveSubVideo = async (index: number, direction: -1 | 1) => {
@@ -390,6 +427,12 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
           Add New Video
         </button>
       </div>
+
+      {listError && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
+          {listError}
+        </div>
+      )}
 
       {/* 4-Column Visual Media Card Grid */}
       {filteredVideos.length === 0 ? (

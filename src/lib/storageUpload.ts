@@ -310,6 +310,8 @@ export async function deleteFileFromR2(
   }
 }
 
+export const deleteFromR2IfManaged = deleteFileFromR2;
+
 export interface R2StorageUsage {
   connected: boolean;
   totalFiles: number;

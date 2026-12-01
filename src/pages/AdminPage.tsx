@@ -203,6 +203,7 @@ export function AdminPage() {
           <VideoManager
             videos={videos}
             categories={categories}
+            onVideosChange={setVideos}
             onRefresh={loadDashboardData}
           />
         )}
