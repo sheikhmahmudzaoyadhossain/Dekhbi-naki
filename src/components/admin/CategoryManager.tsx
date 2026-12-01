@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { useConfirm } from '../../context/ConfirmContext';
 import type { Category, VideoWithSubCount } from '../../types/database';
 
 interface CategoryManagerProps {
@@ -33,6 +34,7 @@ export function CategoryManager({
   videos,
   onRefresh,
 }: CategoryManagerProps) {
+  const confirm = useConfirm();
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
   const [newName, setNewName] = useState('');
@@ -100,7 +102,13 @@ export function CategoryManager({
   };
 
   const handleDelete = async (cat: Category) => {
-    if (!window.confirm(`Delete category "${cat.name}"?`)) return;
+    const confirmed = await confirm({
+      title: 'Delete Category',
+      message: `Are you sure you want to delete "${cat.name}"? Videos in this category will remain intact.`,
+      confirmText: 'Delete Category',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
     setErrorMsg(null);
     const { error } = await supabase.from('categories').delete().eq('id', cat.id);
     if (error) {

@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { useConfirm } from '../../context/ConfirmContext';
 import {
   deleteFileFromR2,
   mirrorExternalUrlToR2,
@@ -45,6 +46,7 @@ function slugify(text: string): string {
 }
 
 export function VideoManager({ videos, categories, onRefresh }: VideoManagerProps) {
+  const confirm = useConfirm();
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
 
@@ -235,7 +237,13 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
   };
 
   const handleDeleteVideo = async (video: Video) => {
-    if (!window.confirm(`Delete "${video.title}" and all its parts?`)) return;
+    const confirmed = await confirm({
+      title: 'Delete Video Post',
+      message: `Are you sure you want to permanently delete "${video.title}" and all its media parts?`,
+      confirmText: 'Delete Video',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
 
     const { data: subsData } = await supabase
       .from('sub_videos')
@@ -296,6 +304,14 @@ export function VideoManager({ videos, categories, onRefresh }: VideoManagerProp
   };
 
   const handleDeleteSubVideo = async (sub: SubVideo) => {
+    const confirmed = await confirm({
+      title: 'Delete Media Part',
+      message: `Are you sure you want to permanently delete "${sub.title}"?`,
+      confirmText: 'Delete Part',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
     await Promise.all([
       deleteFileFromR2(sub.video_url),
       deleteFileFromR2(sub.thumbnail_url),
