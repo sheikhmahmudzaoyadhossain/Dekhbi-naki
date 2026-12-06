@@ -69,7 +69,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-white/10 bg-[#12141a]/95 p-6 shadow-2xl backdrop-blur-xl"
+            className="w-[92vw] max-w-md rounded-2xl border border-white/10 bg-[#12141a]/95 p-5 shadow-2xl backdrop-blur-xl sm:p-6"
           >
             {/* Icon Badge */}
             <div
@@ -99,7 +99,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => closeWith(false)}
-                className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:bg-white/10 hover:text-white"
+                className="min-h-[42px] rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:bg-white/10 hover:text-white"
               >
                 {options.cancelText || 'Cancel'}
               </button>
@@ -107,7 +107,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                 type="button"
                 autoFocus
                 onClick={() => closeWith(true)}
-                className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${
+                className={`min-h-[42px] rounded-xl px-4 py-2 text-xs font-bold transition-all ${
                   variant === 'danger'
                     ? 'bg-rose-500 text-white shadow-[0_0_20px_rgba(244,63,94,0.35)] hover:bg-rose-400'
                     : 'bg-amber-500 text-black shadow-[0_0_20px_rgba(245,158,11,0.35)] hover:bg-amber-400'

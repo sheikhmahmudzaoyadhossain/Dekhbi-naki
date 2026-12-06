@@ -125,12 +125,12 @@ export function AdminDashboard({
   return (
     <div className="space-y-6">
       {/* Row 1 — 4 Clickable KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
         {/* 1. Total Videos */}
         <button
           type="button"
           onClick={() => onNavigateTab('videos')}
-          className="group rounded-2xl border border-white/10 bg-[#12141a]/85 p-5 text-left backdrop-blur-md transition-all hover:border-amber-500/40 hover:shadow-[0_0_25px_rgba(245,158,11,0.1)]"
+          className="group rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 text-left backdrop-blur-md transition-all hover:border-amber-500/40 hover:shadow-[0_0_25px_rgba(245,158,11,0.1)] sm:p-5"
         >
           <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
             <span>Total Videos</span>
@@ -138,7 +138,7 @@ export function AdminDashboard({
               <Film className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-3 text-3xl font-extrabold text-white">{videos.length}</p>
+          <p className="mt-3 text-xl font-extrabold text-white sm:text-3xl">{videos.length}</p>
           <p className="mt-1 text-[11px] text-zinc-500 group-hover:text-amber-400">
             Open Video Manager →
           </p>
@@ -148,7 +148,7 @@ export function AdminDashboard({
         <button
           type="button"
           onClick={() => setBreakdownModal('views')}
-          className="group rounded-2xl border border-white/10 bg-[#12141a]/85 p-5 text-left backdrop-blur-md transition-all hover:border-violet-500/40 hover:shadow-[0_0_25px_rgba(139,92,246,0.12)]"
+          className="group rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 text-left backdrop-blur-md transition-all hover:border-violet-500/40 hover:shadow-[0_0_25px_rgba(139,92,246,0.12)] sm:p-5"
         >
           <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
             <span>Total Views</span>
@@ -156,11 +156,11 @@ export function AdminDashboard({
               <Eye className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-3 text-3xl font-extrabold text-white">
+          <p className="mt-3 text-xl font-extrabold text-white sm:text-3xl">
             {totalViews.toLocaleString()}
           </p>
           <p className="mt-1 text-[11px] text-zinc-500 group-hover:text-violet-400">
-            Click for per-video breakdown →
+            Click for breakdown →
           </p>
         </button>
 
@@ -168,7 +168,7 @@ export function AdminDashboard({
         <button
           type="button"
           onClick={() => setBreakdownModal('clicks')}
-          className="group rounded-2xl border border-white/10 bg-[#12141a]/85 p-5 text-left backdrop-blur-md transition-all hover:border-emerald-500/40 hover:shadow-[0_0_25px_rgba(16,185,129,0.12)]"
+          className="group rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 text-left backdrop-blur-md transition-all hover:border-emerald-500/40 hover:shadow-[0_0_25px_rgba(16,185,129,0.12)] sm:p-5"
         >
           <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
             <span>Total Ad Clicks</span>
@@ -176,16 +176,16 @@ export function AdminDashboard({
               <MousePointerClick className="h-4 w-4" />
             </span>
           </div>
-          <div className="mt-3 flex items-baseline gap-2.5">
-            <p className="text-3xl font-extrabold text-white">
+          <div className="mt-3 flex flex-wrap items-baseline gap-1.5 sm:gap-2.5">
+            <p className="text-xl font-extrabold text-white sm:text-3xl">
               {totalAdClicks.toLocaleString()}
             </p>
             <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-              {clicksPerViewer}x / view
+              {clicksPerViewer}x
             </span>
           </div>
           <p className="mt-1 text-[11px] text-zinc-500 group-hover:text-emerald-400">
-            Click for ad-click breakdown →
+            Click for breakdown →
           </p>
         </button>
 
@@ -193,7 +193,7 @@ export function AdminDashboard({
         <button
           type="button"
           onClick={() => onNavigateTab('r2')}
-          className="group rounded-2xl border border-white/10 bg-[#12141a]/85 p-5 text-left backdrop-blur-md transition-all hover:border-amber-500/40"
+          className="group rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 text-left backdrop-blur-md transition-all hover:border-amber-500/40 sm:p-5"
         >
           <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
             <span>R2 Storage</span>
@@ -201,7 +201,7 @@ export function AdminDashboard({
               <HardDrive className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-3 text-xl font-extrabold text-white">
+          <p className="mt-3 text-lg font-extrabold text-white sm:text-xl">
             {r2Usage.connected ? `${r2UsedGb} GB` : 'Not Connected'}
             {r2Usage.connected && (
               <span className="ml-1 text-xs font-medium text-zinc-400">/ 10 GB</span>
@@ -297,7 +297,8 @@ export function AdminDashboard({
             </div>
           </div>
 
-          <div className="flex h-40 items-end justify-between gap-1.5 pt-4">
+          <div className="no-scrollbar overflow-x-auto">
+            <div className="flex h-40 min-w-[320px] items-end justify-between gap-1.5 pt-4">
             {hourlyBuckets.map((bucket) => {
               const viewHeight = Math.max(4, Math.round((bucket.views / maxHourlyValue) * 100));
               const clickHeight = Math.max(4, Math.round((bucket.clicks / maxHourlyValue) * 100));
@@ -325,6 +326,7 @@ export function AdminDashboard({
                 </div>
               );
             })}
+            </div>
           </div>
         </div>
       </div>
@@ -416,10 +418,10 @@ export function AdminDashboard({
 
       {/* Views / Ad Clicks Breakdown Modal */}
       {breakdownModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-2xl border border-white/10 bg-[#12141a] p-6 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-bold text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-4">
+          <div className="flex max-h-[85vh] w-[94vw] max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#12141a] shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-[#12141a] px-4 py-3.5 sm:px-6 sm:py-4">
+              <h3 className="text-base font-bold text-white sm:text-lg">
                 {breakdownModal === 'views'
                   ? 'Per-Video Views Breakdown'
                   : 'Per-Video Ad Clicks Breakdown'}
@@ -433,7 +435,7 @@ export function AdminDashboard({
               </button>
             </div>
 
-            <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+            <div className="flex-1 space-y-2 overflow-y-auto p-4 sm:p-6">
               {modalVideos.map((v, idx) => (
                 <div
                   key={v.id}

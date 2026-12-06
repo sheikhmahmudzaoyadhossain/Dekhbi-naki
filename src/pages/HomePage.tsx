@@ -216,7 +216,7 @@ export function HomePage() {
       {/* Homepage-Only Floating / Popunder / Social Bar Ad Scripts */}
       <HomepageFloatingScripts />
 
-      <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-7xl space-y-8 px-3 py-5 sm:px-6 sm:py-6">
         {/* 1. Weekly Highlights Auto-Sliding Hero Carousel */}
         {!loading && activeHero && !searchQuery && (
           <section>
@@ -326,7 +326,7 @@ export function HomePage() {
         )}
 
         {/* 2. Filter Pills */}
-        <section className="flex flex-wrap items-center gap-2">
+        <section className="no-scrollbar flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1">
           {filterPills.map((pill) => {
             const active = activeFilter === pill.key;
             return (
@@ -334,7 +334,7 @@ export function HomePage() {
                 key={pill.key}
                 type="button"
                 onClick={() => handleFilterSelect(pill.key)}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-all ${
+                className={`min-h-[40px] shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-all ${
                   active
                     ? 'bg-amber-500 text-black shadow-[0_0_20px_rgba(245,158,11,0.35)]'
                     : 'border border-white/10 bg-[#141418] text-zinc-300 hover:border-amber-500/40 hover:text-white'

@@ -294,7 +294,7 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
               <span>Failed: {job.failed_count}</span>
             </div>
             {job.failed_count > 0 && job.last_error && (
-              <div className="truncate rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-300">
+              <div className="break-all rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-300">
                 Last error: {job.last_error}
               </div>
             )}
@@ -421,7 +421,7 @@ export function R2SettingsForm({ onUsageUpdated }: { onUsageUpdated?: () => void
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-black shadow-lg shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-black shadow-lg shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60 sm:w-auto"
           >
             <Save className="h-4 w-4" />
             {saving ? 'Saving...' : 'Save API Credentials'}

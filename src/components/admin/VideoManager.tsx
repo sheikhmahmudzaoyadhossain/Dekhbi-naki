@@ -537,8 +537,8 @@ export function VideoManager({ videos, categories, onVideosChange, onRefresh }: 
 
       {/* Create / Edit Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/80 p-4 pt-10 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#12141a] p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 backdrop-blur-sm sm:p-4">
+          <div className="max-h-[90vh] w-[95vw] max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-[#12141a] p-4 shadow-2xl sm:p-6">
             <div className="mb-5 flex items-center justify-between">
               <h3 className="text-lg font-bold text-white">
                 {isCreating ? 'Create New Video Post' : `Edit: ${editingVideo?.title}`}

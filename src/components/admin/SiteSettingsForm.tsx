@@ -458,7 +458,7 @@ export function SiteSettingsForm() {
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 text-sm font-extrabold text-black shadow-[0_0_25px_rgba(245,158,11,0.35)] hover:bg-amber-400 disabled:opacity-60"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-6 py-3 text-sm font-extrabold text-black shadow-[0_0_25px_rgba(245,158,11,0.35)] hover:bg-amber-400 disabled:opacity-60 sm:w-auto"
         >
           <Save className="h-4 w-4" />
           {saving ? 'Saving...' : 'Save Settings'}

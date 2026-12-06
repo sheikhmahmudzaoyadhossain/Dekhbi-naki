@@ -145,7 +145,7 @@ export function AdminPage() {
           </div>
 
           {/* Center: Horizontal Tabs with Amber Active Underline */}
-          <nav className="order-3 flex w-full items-center gap-1 overflow-x-auto border-t border-white/10 pt-2 lg:order-2 lg:w-auto lg:border-t-0 lg:pt-0">
+          <nav className="no-scrollbar order-3 flex w-full items-center gap-1 overflow-x-auto whitespace-nowrap border-t border-white/10 pt-2 lg:order-2 lg:w-auto lg:border-t-0 lg:pt-0">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.key;
@@ -154,7 +154,7 @@ export function AdminPage() {
                   key={tab.key}
                   type="button"
                   onClick={() => setActiveTab(tab.key)}
-                  className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                  className={`relative inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
                     active ? 'text-amber-400' : 'text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -189,7 +189,7 @@ export function AdminPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-6">
         {activeTab === 'dashboard' && (
           <AdminDashboard
             videos={videos}

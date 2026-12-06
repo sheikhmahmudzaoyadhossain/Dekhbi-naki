@@ -102,21 +102,43 @@ export function Header({
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0a0a0c]/80 backdrop-blur-xl">
-        <div className="mx-auto grid max-w-7xl grid-cols-3 items-center gap-3 px-4 py-3 sm:px-6">
-          {/* Left: Hamburger */}
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:grid sm:grid-cols-3 sm:gap-3 sm:px-6 sm:py-3">
+          {/* Left on Desktop: Hamburger | Left on Mobile: Brand Logo */}
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open menu"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#141418] text-zinc-200 transition-colors hover:border-amber-500/50 hover:text-amber-400"
+              className="hidden h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#141418] text-zinc-200 transition-colors hover:border-amber-500/50 hover:text-amber-400 sm:inline-flex"
             >
               <Menu className="h-5 w-5" />
             </button>
+
+            <Link
+              to="/"
+              onClick={() => onFilterSelect?.('all')}
+              className="flex items-center gap-2 text-white transition-opacity hover:opacity-90 sm:hidden"
+            >
+              {settings.logo_url && !logoError ? (
+                <img
+                  src={settings.logo_url}
+                  alt={settings.site_name}
+                  onError={() => setLogoError(true)}
+                  className="h-8 w-auto max-w-[120px] rounded-lg object-contain"
+                />
+              ) : (
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-black shadow-lg shadow-amber-500/25">
+                  <TrendingUp className="h-4 w-4 stroke-[2.5]" />
+                </div>
+              )}
+              <span className="truncate bg-gradient-to-r from-white via-zinc-100 to-amber-400 bg-clip-text text-base font-extrabold tracking-tight text-transparent">
+                {settings.site_name}
+              </span>
+            </Link>
           </div>
 
-          {/* Center: Brand Logo */}
-          <div className="flex justify-center">
+          {/* Center on Desktop: Brand Logo */}
+          <div className="hidden justify-center sm:flex">
             <Link
               to="/"
               onClick={() => onFilterSelect?.('all')}
@@ -127,21 +149,21 @@ export function Header({
                   src={settings.logo_url}
                   alt={settings.site_name}
                   onError={() => setLogoError(true)}
-                  className="h-8 w-auto max-w-[140px] rounded-lg object-contain sm:h-9"
+                  className="h-9 w-auto max-w-[140px] rounded-lg object-contain"
                 />
               ) : (
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-black shadow-lg shadow-amber-500/25">
                   <TrendingUp className="h-4 w-4 stroke-[2.5]" />
                 </div>
               )}
-              <span className="bg-gradient-to-r from-white via-zinc-100 to-amber-400 bg-clip-text text-lg font-extrabold tracking-tight text-transparent sm:text-xl">
+              <span className="bg-gradient-to-r from-white via-zinc-100 to-amber-400 bg-clip-text text-xl font-extrabold tracking-tight text-transparent">
                 {settings.site_name}
               </span>
             </Link>
           </div>
 
-          {/* Right: Search + Admin */}
-          <div className="flex items-center justify-end gap-2">
+          {/* Right: Search + Admin + Mobile Hamburger */}
+          <div className="flex shrink-0 items-center justify-end gap-2">
             {onSearchChange && (
               <>
                 <div className="relative hidden w-56 md:block lg:w-64">
@@ -151,7 +173,7 @@ export function Header({
                     value={searchQuery}
                     onChange={(e) => handleSearchInput(e.target.value)}
                     placeholder="Search videos..."
-                    className="w-full rounded-full border border-white/10 bg-[#141418] py-1.5 pl-9 pr-8 text-xs text-zinc-100 placeholder-zinc-500 outline-none transition-colors focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/20"
+                    className="w-full rounded-full border border-white/10 bg-[#141418] py-1.5 pl-9 pr-8 text-base text-zinc-100 placeholder-zinc-500 outline-none transition-colors focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/20 sm:text-xs"
                   />
                   {searchQuery && (
                     <button
@@ -169,7 +191,7 @@ export function Header({
                   type="button"
                   onClick={() => setMobileSearchOpen((v) => !v)}
                   aria-label="Toggle search"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#141418] text-zinc-200 hover:border-amber-500/50 hover:text-amber-400 md:hidden"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#141418] text-zinc-200 hover:border-amber-500/50 hover:text-amber-400 md:hidden"
                 >
                   <Search className="h-4 w-4" />
                 </button>
@@ -179,12 +201,21 @@ export function Header({
             {isAdmin && (
               <Link
                 to="/admin"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-[#141418] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-amber-500/50 hover:text-amber-400"
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/10 bg-[#141418] px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-amber-500/50 hover:text-amber-400"
               >
                 <ShieldCheck className="h-3.5 w-3.5 text-amber-400" />
                 <span className="hidden sm:inline">Admin</span>
               </Link>
             )}
+
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open menu"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#141418] text-zinc-200 transition-colors hover:border-amber-500/50 hover:text-amber-400 sm:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
           </div>
         </div>
 
@@ -227,7 +258,7 @@ export function Header({
         />
 
         <aside
-          className={`relative flex h-full w-72 flex-col justify-between border-r border-white/10 bg-[#0f0f13] p-5 shadow-2xl transition-transform duration-300 ${
+          className={`relative flex h-full w-[82vw] max-w-xs flex-col justify-between border-r border-white/10 bg-[#0f0f13] p-5 pb-8 shadow-2xl transition-transform duration-300 ${
             drawerOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
@@ -260,7 +291,7 @@ export function Header({
                     key={item.path}
                     type="button"
                     onClick={() => handleNavRoute(item.path)}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                    className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
                       isActive
                         ? 'bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/30'
                         : 'text-zinc-300 hover:bg-white/5 hover:text-white'

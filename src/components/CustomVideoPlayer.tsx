@@ -335,7 +335,7 @@ export function CustomVideoPlayer({ src, poster }: CustomVideoPlayerProps) {
               type="button"
               onClick={togglePlay}
               aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10 hover:text-amber-400"
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10 hover:text-amber-400 sm:h-8 sm:w-8"
             >
               {isPlaying ? (
                 <Pause className="h-4 w-4 fill-current" />
@@ -349,7 +349,7 @@ export function CustomVideoPlayer({ src, poster }: CustomVideoPlayerProps) {
               type="button"
               onClick={() => seekBy(-10)}
               aria-label="Skip backward 10 seconds"
-              className="inline-flex h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] font-bold text-zinc-200 transition-colors hover:bg-white/10 hover:text-amber-400"
+              className="inline-flex h-10 items-center gap-1 rounded-lg px-2 text-[11px] font-bold text-zinc-200 transition-colors hover:bg-white/10 hover:text-amber-400 sm:h-8 sm:px-1.5"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">10s</span>
@@ -360,7 +360,7 @@ export function CustomVideoPlayer({ src, poster }: CustomVideoPlayerProps) {
               type="button"
               onClick={() => seekBy(10)}
               aria-label="Skip forward 10 seconds"
-              className="inline-flex h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] font-bold text-zinc-200 transition-colors hover:bg-white/10 hover:text-amber-400"
+              className="inline-flex h-10 items-center gap-1 rounded-lg px-2 text-[11px] font-bold text-zinc-200 transition-colors hover:bg-white/10 hover:text-amber-400 sm:h-8 sm:px-1.5"
             >
               <RotateCw className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">10s</span>
@@ -372,7 +372,7 @@ export function CustomVideoPlayer({ src, poster }: CustomVideoPlayerProps) {
                 type="button"
                 onClick={toggleMute}
                 aria-label={isMuted ? 'Unmute' : 'Mute'}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10 hover:text-amber-400"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10 hover:text-amber-400 sm:h-8 sm:w-8"
               >
                 {isMuted || volume === 0 ? (
                   <VolumeX className="h-4 w-4 text-zinc-400" />
@@ -399,7 +399,7 @@ export function CustomVideoPlayer({ src, poster }: CustomVideoPlayerProps) {
           </div>
 
           {/* Right: Settings Gear & Fullscreen */}
-          <div className="relative flex items-center gap-1.5">
+          <div className="relative flex items-center gap-1">
             <button
               type="button"
               onClick={() => {
@@ -407,7 +407,7 @@ export function CustomVideoPlayer({ src, poster }: CustomVideoPlayerProps) {
                 revealControls();
               }}
               aria-label="Player settings"
-              className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-white/10 ${
+              className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors hover:bg-white/10 sm:h-8 sm:w-8 ${
                 settingsOpen ? 'text-amber-400' : 'text-white'
               }`}
             >
@@ -418,7 +418,7 @@ export function CustomVideoPlayer({ src, poster }: CustomVideoPlayerProps) {
               type="button"
               onClick={toggleFullscreen}
               aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10 hover:text-amber-400"
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10 hover:text-amber-400 sm:h-8 sm:w-8"
             >
               {isFullscreen ? (
                 <Minimize className="h-4 w-4" />
@@ -429,7 +429,7 @@ export function CustomVideoPlayer({ src, poster }: CustomVideoPlayerProps) {
 
             {/* Settings Popover (Playback Speed & Quality ONLY) */}
             {settingsOpen && (
-              <div className="absolute bottom-11 right-0 z-30 w-52 rounded-xl border border-white/10 bg-[#12141a]/95 p-3 text-xs shadow-2xl backdrop-blur-xl">
+              <div className="absolute bottom-12 right-0 z-30 max-h-[52vh] w-52 overflow-y-auto rounded-xl border border-white/10 bg-[#12141a]/95 p-3 text-xs shadow-2xl backdrop-blur-xl">
                 <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2">
                   <span className="font-semibold text-zinc-400">Quality</span>
                   <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-bold text-amber-400">
