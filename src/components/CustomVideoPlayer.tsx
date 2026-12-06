@@ -14,6 +14,7 @@ import {
 interface CustomVideoPlayerProps {
   src: string;
   poster?: string;
+  onError?: () => void;
 }
 
 const SPEED_OPTIONS = [
@@ -33,7 +34,7 @@ function formatTime(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export function CustomVideoPlayer({ src, poster }: CustomVideoPlayerProps) {
+export function CustomVideoPlayer({ src, poster, onError }: CustomVideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
@@ -232,6 +233,7 @@ export function CustomVideoPlayer({ src, poster }: CustomVideoPlayerProps) {
         controlsList="nodownload noplaybackrate"
         disablePictureInPicture
         onContextMenu={(e) => e.preventDefault()}
+        onError={onError}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onEnded={() => {

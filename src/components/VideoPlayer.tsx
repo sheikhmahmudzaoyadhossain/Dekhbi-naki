@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { PlayCircle } from 'lucide-react';
 import { CustomVideoPlayer } from './CustomVideoPlayer';
 import type { VideoType } from '../types/database';
@@ -13,6 +14,7 @@ export interface ParsedVideo {
   url: string;
   type: 'direct' | 'embed';
   isGoogleDrive: boolean;
+  isBlogger: boolean;
 }
 
 export function isDirectVideoFile(url: string): boolean {
@@ -23,6 +25,11 @@ export function isDirectVideoFile(url: string): boolean {
     lower.endsWith('.ogg') ||
     lower.endsWith('.m3u8')
   );
+}
+
+export function isBloggerEmbedUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  return lower.includes('blogger.com/video.g') || lower.includes('blogspot.com');
 }
 
 export function extractGoogleDriveFileId(rawUrl: string): string | null {
@@ -41,7 +48,8 @@ export function extractGoogleDriveFileId(rawUrl: string): string | null {
 /**
  * Normalizes any video URL for strict in-page playback:
  * - Google Drive links -> /file/d/<ID>/preview iframe
- * - Direct video files (or videoType === 'direct') -> HTML5 <video>
+ * - Direct video files (or videoType === 'direct') -> CustomVideoPlayer
+ * - Blogger embed links -> proxied through /api/proxy-media into CustomVideoPlayer (with iframe fallback)
  * - Any other external website link -> in-page <iframe>
  */
 export function parseVideoUrl(rawUrl: string, fallbackType: VideoType): ParsedVideo {
@@ -53,17 +61,34 @@ export function parseVideoUrl(rawUrl: string, fallbackType: VideoType): ParsedVi
       url: `https://drive.google.com/file/d/${driveId}/preview`,
       type: 'embed',
       isGoogleDrive: true,
+      isBlogger: false,
     };
   }
 
   if (fallbackType === 'direct' || isDirectVideoFile(trimmed)) {
-    return { url: trimmed, type: 'direct', isGoogleDrive: false };
+    return {
+      url: trimmed,
+      type: 'direct',
+      isGoogleDrive: false,
+      isBlogger: false,
+    };
   }
 
-  return { url: trimmed, type: 'embed', isGoogleDrive: false };
+  return {
+    url: trimmed,
+    type: 'embed',
+    isGoogleDrive: false,
+    isBlogger: isBloggerEmbedUrl(trimmed),
+  };
 }
 
 export function VideoPlayer({ url, videoType, title, poster }: VideoPlayerProps) {
+  const [proxyFailed, setProxyFailed] = useState(false);
+
+  useEffect(() => {
+    setProxyFailed(false);
+  }, [url]);
+
   if (!url?.trim()) {
     return (
       <div className="flex aspect-video w-full flex-col items-center justify-center bg-black p-6 text-center">
@@ -79,7 +104,17 @@ export function VideoPlayer({ url, videoType, title, poster }: VideoPlayerProps)
     return <CustomVideoPlayer src={parsed.url} poster={poster} />;
   }
 
-  // Embedded iframe (Google Drive /preview or any external website video link)
+  if (parsed.isBlogger && !proxyFailed) {
+    return (
+      <CustomVideoPlayer
+        src={`/api/proxy-media?url=${encodeURIComponent(parsed.url)}`}
+        poster={poster}
+        onError={() => setProxyFailed(true)}
+      />
+    );
+  }
+
+  // Embedded iframe (Google Drive /preview, Blogger fallback, or other external website video link)
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}

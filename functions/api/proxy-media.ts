@@ -13,7 +13,8 @@ function isGoogleDriveUrl(hostname: string): boolean {
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Range',
+  'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges',
 };
 
 function unescapeUrl(raw: string): string {
@@ -122,6 +123,8 @@ function extractGenericHtml5VideoUrl(html: string, baseUrl: string): string | nu
 
 function streamUpstreamResponse(upstream: Response, fallbackContentType?: string): Response {
   const headers = new Headers(CORS_HEADERS);
+  headers.set('Accept-Ranges', 'bytes');
+
   const contentType = upstream.headers.get('content-type') || fallbackContentType;
   if (contentType) {
     headers.set('Content-Type', contentType);
@@ -130,9 +133,13 @@ function streamUpstreamResponse(upstream: Response, fallbackContentType?: string
   if (contentLength) {
     headers.set('Content-Length', contentLength);
   }
+  const contentRange = upstream.headers.get('content-range');
+  if (contentRange) {
+    headers.set('Content-Range', contentRange);
+  }
 
   return new Response(upstream.body, {
-    status: 200,
+    status: upstream.status === 206 ? 206 : 200,
     headers,
   });
 }
@@ -186,16 +193,22 @@ export async function onRequest(context: { request: Request }): Promise<Response
   }
 
   try {
+    const incomingRange = request.headers.get('range');
     const isBlogger = parsedTarget.hostname.toLowerCase().includes('blogger.com');
+    const initialHeaders: Record<string, string> = {
+      'User-Agent': BROWSER_USER_AGENT,
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'en-US,en;q=0.9',
+      Referer: isBlogger ? 'https://www.blogger.com/' : parsedTarget.origin,
+    };
+    if (incomingRange && !isBlogger) {
+      initialHeaders.Range = incomingRange;
+    }
+
     const upstream = await fetch(parsedTarget.toString(), {
       method: 'GET',
       redirect: 'follow',
-      headers: {
-        'User-Agent': BROWSER_USER_AGENT,
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.9',
-        Referer: isBlogger ? 'https://www.blogger.com/' : parsedTarget.origin,
-      },
+      headers: initialHeaders,
     });
 
     if (!upstream.ok || !upstream.body) {
@@ -243,6 +256,9 @@ export async function onRequest(context: { request: Request }): Promise<Response
       };
       if (cookieHeader) {
         mediaHeaders.Cookie = cookieHeader;
+      }
+      if (incomingRange) {
+        mediaHeaders.Range = incomingRange;
       }
 
       const mediaRes = await fetch(extractedUrl, {
