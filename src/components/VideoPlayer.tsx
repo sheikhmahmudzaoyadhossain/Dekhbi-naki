@@ -1,4 +1,5 @@
 import { PlayCircle } from 'lucide-react';
+import { CustomVideoPlayer } from './CustomVideoPlayer';
 import type { VideoType } from '../types/database';
 
 interface VideoPlayerProps {
@@ -75,27 +76,7 @@ export function VideoPlayer({ url, videoType, title, poster }: VideoPlayerProps)
   const parsed = parseVideoUrl(url, videoType);
 
   if (parsed.type === 'direct') {
-    return (
-      <div
-        onContextMenu={(e) => e.preventDefault()}
-        className="relative aspect-video w-full overflow-hidden bg-black select-none"
-      >
-        <video
-          key={parsed.url}
-          src={parsed.url}
-          poster={poster}
-          controls
-          autoPlay
-          playsInline
-          controlsList="nodownload noplaybackrate"
-          disablePictureInPicture
-          onContextMenu={(e) => e.preventDefault()}
-          className="h-full w-full object-contain"
-        >
-          Your browser does not support HTML5 video playback.
-        </video>
-      </div>
-    );
+    return <CustomVideoPlayer src={parsed.url} poster={poster} />;
   }
 
   // Embedded iframe (Google Drive /preview or any external website video link)

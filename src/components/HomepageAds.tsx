@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
+import { useAuth } from '../context/AuthContext';
 
 function useInjectHtmlScript(
   containerRef: React.RefObject<HTMLDivElement | null>,
@@ -32,18 +33,19 @@ function useInjectHtmlScript(
  */
 export function HomepageFloatingScripts() {
   const { settings } = useSiteSettings();
+  const { isAdmin } = useAuth();
   const popunderRef = useRef<HTMLDivElement>(null);
   const socialBarRef = useRef<HTMLDivElement>(null);
 
   const popunderActive =
-    settings.ad_popunder_enabled && Boolean(settings.ad_popunder_code?.trim());
+    !isAdmin && settings.ad_popunder_enabled && Boolean(settings.ad_popunder_code?.trim());
   const socialBarActive =
-    settings.ad_social_bar_enabled && Boolean(settings.ad_social_bar_code?.trim());
+    !isAdmin && settings.ad_social_bar_enabled && Boolean(settings.ad_social_bar_code?.trim());
 
-  useInjectHtmlScript(popunderRef, settings.ad_popunder_code, settings.ad_popunder_enabled);
-  useInjectHtmlScript(socialBarRef, settings.ad_social_bar_code, settings.ad_social_bar_enabled);
+  useInjectHtmlScript(popunderRef, settings.ad_popunder_code, popunderActive);
+  useInjectHtmlScript(socialBarRef, settings.ad_social_bar_code, socialBarActive);
 
-  if (!popunderActive && !socialBarActive) {
+  if (isAdmin || (!popunderActive && !socialBarActive)) {
     return null;
   }
 
@@ -60,20 +62,21 @@ export function HomepageFloatingScripts() {
  */
 export function HomepageNativeBanner() {
   const { settings } = useSiteSettings();
+  const { isAdmin } = useAuth();
   const nativeRef = useRef<HTMLDivElement>(null);
 
   const hasNative =
-    settings.ad_native_banner_enabled && Boolean(settings.ad_native_banner_code?.trim());
+    !isAdmin && settings.ad_native_banner_enabled && Boolean(settings.ad_native_banner_code?.trim());
   const hasSmartlink =
-    settings.ad_smartlink_enabled && Boolean(settings.ad_smartlink_url?.trim());
+    !isAdmin && settings.ad_smartlink_enabled && Boolean(settings.ad_smartlink_url?.trim());
 
   useInjectHtmlScript(
     nativeRef,
     settings.ad_native_banner_code,
-    settings.ad_native_banner_enabled
+    hasNative
   );
 
-  if (!hasNative && !hasSmartlink) return null;
+  if (isAdmin || (!hasNative && !hasSmartlink)) return null;
 
   return (
     <section
@@ -109,30 +112,31 @@ export function HomepageNativeBanner() {
  */
 export function HomepageSideAndDisplayBanners() {
   const { settings } = useSiteSettings();
+  const { isAdmin } = useAuth();
   const leftRailRef = useRef<HTMLDivElement>(null);
   const rightRailRef = useRef<HTMLDivElement>(null);
   const mobileSlotRef = useRef<HTMLDivElement>(null);
 
   const sidebarActive =
-    settings.ad_sidebar_banner_enabled && Boolean(settings.ad_sidebar_banner_code?.trim());
+    !isAdmin && settings.ad_sidebar_banner_enabled && Boolean(settings.ad_sidebar_banner_code?.trim());
 
   useInjectHtmlScript(
     leftRailRef,
     settings.ad_sidebar_banner_code,
-    settings.ad_sidebar_banner_enabled
+    sidebarActive
   );
   useInjectHtmlScript(
     rightRailRef,
     settings.ad_sidebar_banner_code,
-    settings.ad_sidebar_banner_enabled
+    sidebarActive
   );
   useInjectHtmlScript(
     mobileSlotRef,
     settings.ad_sidebar_banner_code,
-    settings.ad_sidebar_banner_enabled
+    sidebarActive
   );
 
-  if (!sidebarActive) return null;
+  if (isAdmin || !sidebarActive) return null;
 
   return (
     <>

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ChevronRight,
   Clock,
   ExternalLink,
   Eye,
@@ -16,6 +15,7 @@ import type { VideoWithSubCount } from '../types/database';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { VideoCard } from '../components/VideoCard';
+import { Pagination } from '../components/Pagination';
 import { useAdGate } from '../hooks/useAdGate';
 
 export type VideoListMode = 'all' | 'trending' | 'latest' | 'most_viewed' | 'fresh';
@@ -220,41 +220,14 @@ export function VideoListPage({ mode }: VideoListPageProps) {
               ))}
             </div>
 
-            {totalPages > 1 && (
-              <div className="mt-8 flex items-center justify-center gap-2">
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                  <button
-                    key={page}
-                    type="button"
-                    onClick={() => {
-                      setCurrentPage(page);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className={`flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold transition-all ${
-                      safePage === page
-                        ? 'bg-amber-500 text-black shadow-[0_0_15px_rgba(245,158,11,0.4)]'
-                        : 'border border-white/10 bg-[#141418] text-zinc-300 hover:border-amber-500/40 hover:text-white'
-                    }`}
-                  >
-                    {page}
-                  </button>
-                ))}
-
-                {safePage < totalPages && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCurrentPage(safePage + 1);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    aria-label="Next page"
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#141418] text-zinc-300 hover:border-amber-500/40 hover:text-amber-400"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-            )}
+            <Pagination
+              currentPage={safePage}
+              totalPages={totalPages}
+              onPageChange={(page) => {
+                setCurrentPage(page);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
           </>
         )}
       </main>

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSiteSettings } from '../context/SiteSettingsContext';
+import { useAuth } from '../context/AuthContext';
 
 const STORAGE_KEY = 'dn_ad_gate_v1';
 const ROTATION_KEY = 'dn_ad_rotation_idx';
@@ -74,10 +75,15 @@ export interface GateCheckResult {
 
 export function useAdGate() {
   const { settings } = useSiteSettings();
+  const { isAdmin } = useAuth();
   const [, setTick] = useState(0);
 
   const getGateStatus = useCallback(
     (gateType: 'main' | 'sub', targetId: string, customAdLink?: string | null) => {
+      if (isAdmin) {
+        return { unlocked: true, clicksDone: 0, clicksRequired: 0 };
+      }
+
       const clicksRequired =
         gateType === 'main' ? settings.clicks_required_main : settings.clicks_required_sub;
       const hasAdLink =
@@ -112,11 +118,20 @@ export function useAdGate() {
         clicksRequired,
       };
     },
-    [settings.clicks_required_main, settings.clicks_required_sub, settings.ad_direct_links.length]
+    [
+      isAdmin,
+      settings.clicks_required_main,
+      settings.clicks_required_sub,
+      settings.ad_direct_links.length,
+    ]
   );
 
   const triggerGate = useCallback(
     ({ gateType, targetId, videoId, customAdLink }: GateCheckParams): GateCheckResult => {
+      if (isAdmin) {
+        return { unlocked: true, clicksDone: 0, clicksRequired: 0 };
+      }
+
       const clicksRequired =
         gateType === 'main' ? settings.clicks_required_main : settings.clicks_required_sub;
 
@@ -181,6 +196,7 @@ export function useAdGate() {
       return { unlocked: false, clicksDone: nextClicks, clicksRequired };
     },
     [
+      isAdmin,
       settings.clicks_required_main,
       settings.clicks_required_sub,
       settings.ad_direct_links,
