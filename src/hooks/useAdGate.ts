@@ -1,17 +1,27 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { useAuth } from '../context/AuthContext';
 
 const STORAGE_KEY = 'dn_ad_gate_v1';
+const PENDING_KEY = 'dn_ad_pending_v1';
 const ROTATION_KEY = 'dn_ad_rotation_idx';
-// Keep an unlocked video unlocked for at least 30 minutes during the viewing session
 const MIN_SESSION_UNLOCK_MS = 30 * 60 * 1000;
+const MIN_AD_WAIT_MS = 5000;
+const CLICK_COOLDOWN_MS = 3000;
 
 interface GateRecord {
   clicks: number;
-  lastClickAt: number;
+  lastValidClickAt?: number;
   unlockedUntil: number;
+}
+
+interface PendingAdClick {
+  gateType: 'main' | 'sub';
+  targetId: string;
+  videoId: string;
+  clicksRequired: number;
+  clickStartedAt: number;
 }
 
 type GateStore = Record<string, GateRecord>;
@@ -46,6 +56,29 @@ function writeStore(store: GateStore): void {
   }
 }
 
+function readPending(): PendingAdClick | null {
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PendingAdClick;
+    return parsed && typeof parsed.clickStartedAt === 'number' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePending(pending: PendingAdClick | null): void {
+  try {
+    if (!pending) {
+      localStorage.removeItem(PENDING_KEY);
+    } else {
+      localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 function getNextRotatedAdLink(links: string[]): string | null {
   const valid = links.map((l) => l.trim()).filter(Boolean);
   if (valid.length === 0) return null;
@@ -77,6 +110,96 @@ export function useAdGate() {
   const { settings } = useSiteSettings();
   const { isAdmin } = useAuth();
   const [, setTick] = useState(0);
+  const [gateMessage, setGateMessage] = useState<string | null>(null);
+  const pendingRef = useRef<PendingAdClick | null>(null);
+
+  // Auto-clear gateMessage after 5 seconds
+  useEffect(() => {
+    if (!gateMessage) return;
+    const timer = setTimeout(() => setGateMessage(null), 5000);
+    return () => clearTimeout(timer);
+  }, [gateMessage]);
+
+  const verifyPendingReturn = useCallback(() => {
+    const pending = pendingRef.current ?? readPending();
+    if (!pending) return;
+
+    // Clear immediately so visibilitychange + window.focus never double-count
+    pendingRef.current = null;
+    writePending(null);
+
+    const now = Date.now();
+    const elapsed = now - pending.clickStartedAt;
+
+    if (elapsed < MIN_AD_WAIT_MS) {
+      setGateMessage(
+        'অ্যাডটি সম্পূর্ণ লোড হতে অন্তত ৫ সেকেন্ড অপেক্ষা করুন, তারপর ফিরে আসুন।'
+      );
+      return;
+    }
+
+    const key = `${pending.gateType}:${pending.targetId}`;
+    const store = readStore();
+    let record: GateRecord | undefined = store[key];
+
+    if (record && record.unlockedUntil > 0 && now >= record.unlockedUntil) {
+      record = undefined;
+    }
+
+    const currentClicks = record?.clicks ?? 0;
+    const nextClicks = currentClicks + 1;
+    const cooldownMs = Math.max(1, settings.ad_cooldown_seconds || 30) * 1000;
+    const sessionUnlockMs = Math.max(MIN_SESSION_UNLOCK_MS, cooldownMs);
+
+    store[key] = {
+      clicks: nextClicks,
+      lastValidClickAt: now,
+      unlockedUntil: nextClicks >= pending.clicksRequired ? now + sessionUnlockMs : 0,
+    };
+    writeStore(store);
+    setTick((t) => t + 1);
+
+    if (nextClicks >= pending.clicksRequired) {
+      setGateMessage('ভিডিওটি আনলক হয়েছে! এখন আবার ক্লিক করে দেখুন।');
+    } else {
+      const remaining = pending.clicksRequired - nextClicks;
+      setGateMessage(`সফল! আনলক করতে আরও ${remaining} বার ক্লিক করুন।`);
+    }
+
+    // Log valid ad click to Supabase
+    const eventType = pending.gateType === 'main' ? 'main_ad_click' : 'sub_ad_click';
+    void supabase
+      .from('ad_analytics')
+      .insert({ event_type: eventType, video_id: pending.videoId })
+      .then(({ error }) => {
+        if (error) console.error('Analytics log error:', error.message);
+      });
+
+    void supabase
+      .rpc('increment_video_ad_click', { p_video_id: pending.videoId })
+      .then(({ error }) => {
+        if (error) console.error('Ad click RPC error:', error.message);
+      });
+  }, [settings.ad_cooldown_seconds]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        verifyPendingReturn();
+      }
+    };
+    const onFocus = () => {
+      verifyPendingReturn();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [verifyPendingReturn]);
 
   const getGateStatus = useCallback(
     (gateType: 'main' | 'sub', targetId: string, customAdLink?: string | null) => {
@@ -102,12 +225,13 @@ export function useAdGate() {
         return { unlocked: false, clicksDone: 0, clicksRequired };
       }
 
-      // If unlocked for this viewing session, stay unlocked even after short ad_cooldown_seconds
-      if (record.clicks >= clicksRequired && (record.unlockedUntil === 0 || now < record.unlockedUntil)) {
+      if (
+        record.clicks >= clicksRequired &&
+        (record.unlockedUntil === 0 || now < record.unlockedUntil)
+      ) {
         return { unlocked: true, clicksDone: record.clicks, clicksRequired };
       }
 
-      // Session unlock expired
       if (record.unlockedUntil > 0 && now >= record.unlockedUntil) {
         return { unlocked: false, clicksDone: 0, clicksRequired };
       }
@@ -147,7 +271,6 @@ export function useAdGate() {
       const now = Date.now();
       let record: GateRecord | undefined = store[key];
 
-      // Reset only if the full viewing session unlock expired
       if (record && record.unlockedUntil > 0 && now >= record.unlockedUntil) {
         record = undefined;
       }
@@ -162,47 +285,34 @@ export function useAdGate() {
         return { unlocked: true, clicksDone: currentClicks, clicksRequired };
       }
 
-      // Not unlocked yet -> increment click, open ad in new tab, log analytics
-      const nextClicks = currentClicks + 1;
-      const cooldownMs = Math.max(1, settings.ad_cooldown_seconds || 30) * 1000;
-      const sessionUnlockMs = Math.max(MIN_SESSION_UNLOCK_MS, cooldownMs);
+      // 3-second cooldown between valid clicks
+      if (record?.lastValidClickAt && now - record.lastValidClickAt < CLICK_COOLDOWN_MS) {
+        setGateMessage('অনুগ্রহ করে ৩ সেকেন্ড অপেক্ষা করে আবার ক্লিক করুন।');
+        return { unlocked: false, clicksDone: currentClicks, clicksRequired };
+      }
 
-      store[key] = {
-        clicks: nextClicks,
-        lastClickAt: now,
-        unlockedUntil: nextClicks >= clicksRequired ? now + sessionUnlockMs : 0,
+      // Record pending click and open ad tab; count only after >=5s return
+      const pending: PendingAdClick = {
+        gateType,
+        targetId,
+        videoId,
+        clicksRequired,
+        clickStartedAt: now,
       };
-      writeStore(store);
-      setTick((t) => t + 1);
+      pendingRef.current = pending;
+      writePending(pending);
 
-      // Open Direct Link Ad in a new tab; keep user on current page
       window.open(adUrl, '_blank', 'noopener,noreferrer');
 
-      // Log analytics asynchronously without blocking UI
-      const eventType = gateType === 'main' ? 'main_ad_click' : 'sub_ad_click';
-      void supabase
-        .from('ad_analytics')
-        .insert({ event_type: eventType, video_id: videoId })
-        .then(({ error }) => {
-          if (error) console.error('Analytics log error:', error.message);
-        });
-
-      void supabase
-        .rpc('increment_video_ad_click', { p_video_id: videoId })
-        .then(({ error }) => {
-          if (error) console.error('Ad click RPC error:', error.message);
-        });
-
-      return { unlocked: false, clicksDone: nextClicks, clicksRequired };
+      return { unlocked: false, clicksDone: currentClicks, clicksRequired };
     },
     [
       isAdmin,
       settings.clicks_required_main,
       settings.clicks_required_sub,
       settings.ad_direct_links,
-      settings.ad_cooldown_seconds,
     ]
   );
 
-  return { getGateStatus, triggerGate };
+  return { getGateStatus, triggerGate, gateMessage, clearGateMessage: () => setGateMessage(null) };
 }

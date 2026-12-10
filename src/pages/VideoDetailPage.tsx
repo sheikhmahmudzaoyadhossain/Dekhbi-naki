@@ -11,6 +11,7 @@ import {
   VideoPlayer,
 } from '../components/VideoPlayer';
 import { useAdGate } from '../hooks/useAdGate';
+import { useAuth } from '../context/AuthContext';
 
 export function isImageUrl(url: string): boolean {
   const trimmed = url.trim().toLowerCase();
@@ -111,7 +112,8 @@ export function VideoDetailPage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const viewLoggedRef = useRef<string | null>(null);
 
-  const { getGateStatus, triggerGate } = useAdGate();
+  const { isAdmin } = useAuth();
+  const { getGateStatus, triggerGate, gateMessage } = useAdGate();
 
   useEffect(() => {
     let active = true;
@@ -157,11 +159,21 @@ export function VideoDetailPage() {
       setSubVideos((subsData as SubVideo[]) ?? []);
       setLoading(false);
 
-      if (viewLoggedRef.current !== typedVideo.id) {
+      if (!isAdmin && viewLoggedRef.current !== typedVideo.id) {
         viewLoggedRef.current = typedVideo.id;
-        void supabase.rpc('increment_video_views', {
-          target_video_id: typedVideo.id,
-        });
+        const sessionKey = `viewed_${typedVideo.id}`;
+        try {
+          if (!sessionStorage.getItem(sessionKey)) {
+            sessionStorage.setItem(sessionKey, '1');
+            void supabase.rpc('increment_video_view', {
+              p_video_id: typedVideo.id,
+            });
+          }
+        } catch {
+          void supabase.rpc('increment_video_view', {
+            p_video_id: typedVideo.id,
+          });
+        }
       }
     }
 
@@ -202,12 +214,7 @@ export function VideoDetailPage() {
     if (result.unlocked) {
       setPlayingSubIds((prev) => ({ ...prev, [sub.id]: true }));
     } else {
-      const remaining = Math.max(0, result.clicksRequired - result.clicksDone);
-      setToastMessage(
-        remaining === 0
-          ? 'আনলক হয়েছে! এখন আবার ক্লিক করে দেখুন।'
-          : `Ads এলে Back করে আবার click করুন। (${remaining} বার বাকি)`
-      );
+      setToastMessage('অ্যাড ওপেন হয়েছে — অন্তত ৫ সেকেন্ড অপেক্ষা করে ফিরে আসুন।');
     }
   };
 
@@ -289,6 +296,13 @@ export function VideoDetailPage() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* Inline Ad-Gate Verification Warning / Status */}
+        {gateMessage && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-center text-xs font-semibold text-amber-300 sm:text-sm">
+            {gateMessage}
           </div>
         )}
 
@@ -374,10 +388,10 @@ export function VideoDetailPage() {
 
       <Footer />
 
-      {toastMessage && (
+      {(gateMessage || toastMessage) && (
         <div className="fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-2.5 rounded-xl border border-amber-500/40 bg-[#141418]/95 px-4 py-3 text-xs font-medium text-zinc-100 shadow-2xl backdrop-blur-md">
           <Sparkles className="h-4 w-4 shrink-0 text-amber-400" />
-          <span>{toastMessage}</span>
+          <span>{gateMessage || toastMessage}</span>
         </div>
       )}
     </div>
