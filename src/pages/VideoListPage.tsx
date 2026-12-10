@@ -16,7 +16,7 @@ import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { VideoCard } from '../components/VideoCard';
 import { Pagination } from '../components/Pagination';
-import { useAdGate } from '../hooks/useAdGate';
+import { toBanglaDigits, useAdGate } from '../hooks/useAdGate';
 
 export type VideoListMode = 'all' | 'trending' | 'latest' | 'most_viewed' | 'fresh';
 
@@ -65,7 +65,7 @@ export function VideoListPage({ mode }: VideoListPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const { triggerGate, gateMessage } = useAdGate();
+  const { triggerGate, cooldownSeconds, warningMessage } = useAdGate();
 
   useEffect(() => {
     setCurrentPage(1);
@@ -153,7 +153,7 @@ export function VideoListPage({ mode }: VideoListPageProps) {
       setToastMessage(
         remaining === 0
           ? `Unlocked "${video.title}"! Click again to watch.`
-          : `Ad opened! Click ${remaining} more time${remaining > 1 ? 's' : ''} to unlock.`
+          : `অ্যাডটি রান করে ${toBanglaDigits(cooldownSeconds)} সেকেন্ড অপেক্ষা করুন, তারপর ফিরে আসুন। (বাকি: ${toBanglaDigits(remaining)})`
       );
     }
   };
@@ -234,10 +234,10 @@ export function VideoListPage({ mode }: VideoListPageProps) {
 
       <Footer />
 
-      {(gateMessage || toastMessage) && (
+      {(warningMessage || toastMessage) && (
         <div className="fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-2.5 rounded-xl border border-amber-500/40 bg-[#141418]/95 px-4 py-3 text-xs font-medium text-zinc-100 shadow-2xl backdrop-blur-md">
           <Sparkles className="h-4 w-4 shrink-0 text-amber-400" />
-          <span>{gateMessage || toastMessage}</span>
+          <span>{warningMessage || toastMessage}</span>
           <ExternalLink className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
         </div>
       )}

@@ -10,7 +10,7 @@ import {
   isDirectVideoFile,
   VideoPlayer,
 } from '../components/VideoPlayer';
-import { useAdGate } from '../hooks/useAdGate';
+import { toBanglaDigits, useAdGate } from '../hooks/useAdGate';
 import { useAuth } from '../context/AuthContext';
 
 export function isImageUrl(url: string): boolean {
@@ -113,7 +113,7 @@ export function VideoDetailPage() {
   const viewLoggedRef = useRef<string | null>(null);
 
   const { isAdmin } = useAuth();
-  const { getGateStatus, triggerGate, gateMessage } = useAdGate();
+  const { getGateStatus, triggerGate, cooldownSeconds, warningMessage } = useAdGate();
 
   useEffect(() => {
     let active = true;
@@ -214,7 +214,9 @@ export function VideoDetailPage() {
     if (result.unlocked) {
       setPlayingSubIds((prev) => ({ ...prev, [sub.id]: true }));
     } else {
-      setToastMessage('অ্যাড ওপেন হয়েছে — অন্তত ৫ সেকেন্ড অপেক্ষা করে ফিরে আসুন।');
+      setToastMessage(
+        `অ্যাডটি রান করে ${toBanglaDigits(cooldownSeconds)} সেকেন্ড অপেক্ষা করুন, তারপর ফিরে আসুন।`
+      );
     }
   };
 
@@ -300,9 +302,9 @@ export function VideoDetailPage() {
         )}
 
         {/* Inline Ad-Gate Verification Warning / Status */}
-        {gateMessage && (
+        {warningMessage && (
           <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-center text-xs font-semibold text-amber-300 sm:text-sm">
-            {gateMessage}
+            {warningMessage}
           </div>
         )}
 
@@ -359,21 +361,31 @@ export function VideoDetailPage() {
                       <button
                         type="button"
                         onClick={() => handleSubCardClick(sub)}
-                        className={`flex w-full items-center justify-center gap-2 px-4 py-3 text-xs font-bold transition-colors sm:text-sm ${
+                        className={`flex w-full flex-col items-center justify-center gap-1 px-4 py-3 text-center transition-colors ${
                           status.unlocked
                             ? 'border-t border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
                             : 'border-t border-purple-500/30 bg-[#141418] text-amber-300 hover:bg-purple-500/15'
                         }`}
                       >
                         {status.unlocked ? (
-                          <>
+                          <span className="inline-flex items-center gap-2 text-xs font-bold sm:text-sm">
                             <Unlock className="h-4 w-4 text-emerald-400" />
-                            <span>Ads এলে Back করে আবার click করুন।</span>
-                          </>
+                            <span>ভিডিওটি আনলক হয়েছে — এখন দেখুন</span>
+                          </span>
                         ) : (
                           <>
-                            <Lock className="h-4 w-4 text-amber-400" />
-                            <span>Ads এলে Back করে আবার click করুন।</span>
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 sm:text-sm">
+                              <Lock className="h-4 w-4 shrink-0 text-amber-400" />
+                              <span>
+                                লক করা আছে • আনলক করতে{' '}
+                                {toBanglaDigits(status.clicksRequired)}টি অ্যাড ক্লিক করুন (বাকি:{' '}
+                                {toBanglaDigits(status.remainingClicks)})
+                              </span>
+                            </span>
+                            <span className="text-[11px] font-medium text-zinc-400 sm:text-xs">
+                              অ্যাডটি রান করে {toBanglaDigits(cooldownSeconds)} সেকেন্ড অপেক্ষা
+                              করুন, তারপর ফিরে আসুন।
+                            </span>
                           </>
                         )}
                       </button>
@@ -388,10 +400,10 @@ export function VideoDetailPage() {
 
       <Footer />
 
-      {(gateMessage || toastMessage) && (
+      {(warningMessage || toastMessage) && (
         <div className="fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-2.5 rounded-xl border border-amber-500/40 bg-[#141418]/95 px-4 py-3 text-xs font-medium text-zinc-100 shadow-2xl backdrop-blur-md">
           <Sparkles className="h-4 w-4 shrink-0 text-amber-400" />
-          <span>{gateMessage || toastMessage}</span>
+          <span>{warningMessage || toastMessage}</span>
         </div>
       )}
     </div>

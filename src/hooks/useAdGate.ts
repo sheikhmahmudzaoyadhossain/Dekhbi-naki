@@ -7,8 +7,12 @@ const STORAGE_KEY = 'dn_ad_gate_v1';
 const PENDING_KEY = 'dn_ad_pending_v1';
 const ROTATION_KEY = 'dn_ad_rotation_idx';
 const MIN_SESSION_UNLOCK_MS = 30 * 60 * 1000;
-const MIN_AD_WAIT_MS = 5000;
-const CLICK_COOLDOWN_MS = 3000;
+
+const BANGLA_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+
+export function toBanglaDigits(value: number | string): string {
+  return String(value).replace(/\d/g, (d) => BANGLA_DIGITS[Number(d)] ?? d);
+}
 
 interface GateRecord {
   clicks: number;
@@ -100,25 +104,41 @@ export interface GateCheckParams {
   customAdLink?: string | null;
 }
 
-export interface GateCheckResult {
+export interface GateStatusResult {
   unlocked: boolean;
   clicksDone: number;
   clicksRequired: number;
+  remainingClicks: number;
 }
 
 export function useAdGate() {
   const { settings } = useSiteSettings();
   const { isAdmin } = useAuth();
   const [, setTick] = useState(0);
-  const [gateMessage, setGateMessage] = useState<string | null>(null);
+  const [warningMessage, setWarningMessage] = useState<string | null>(null);
   const pendingRef = useRef<PendingAdClick | null>(null);
 
-  // Auto-clear gateMessage after 5 seconds
+  // Dynamic values from site_settings with safe defaults (3s cooldown, 2 sub clicks)
+  const cooldownSeconds =
+    typeof settings.ad_cooldown_seconds === 'number' && settings.ad_cooldown_seconds > 0
+      ? settings.ad_cooldown_seconds
+      : 3;
+  const subClicksRequired =
+    typeof settings.clicks_required_sub === 'number' && settings.clicks_required_sub >= 0
+      ? settings.clicks_required_sub
+      : 2;
+  const mainClicksRequired =
+    typeof settings.clicks_required_main === 'number' && settings.clicks_required_main >= 0
+      ? settings.clicks_required_main
+      : 1;
+
+  const waitMs = cooldownSeconds * 1000;
+
   useEffect(() => {
-    if (!gateMessage) return;
-    const timer = setTimeout(() => setGateMessage(null), 5000);
+    if (!warningMessage) return;
+    const timer = setTimeout(() => setWarningMessage(null), 5000);
     return () => clearTimeout(timer);
-  }, [gateMessage]);
+  }, [warningMessage]);
 
   const verifyPendingReturn = useCallback(() => {
     const pending = pendingRef.current ?? readPending();
@@ -131,9 +151,9 @@ export function useAdGate() {
     const now = Date.now();
     const elapsed = now - pending.clickStartedAt;
 
-    if (elapsed < MIN_AD_WAIT_MS) {
-      setGateMessage(
-        'অ্যাডটি সম্পূর্ণ লোড হতে অন্তত ৫ সেকেন্ড অপেক্ষা করুন, তারপর ফিরে আসুন।'
+    if (elapsed < waitMs) {
+      setWarningMessage(
+        `অ্যাডটি রান করে ${toBanglaDigits(cooldownSeconds)} সেকেন্ড অপেক্ষা করুন, তারপর ফিরে আসুন।`
       );
       return;
     }
@@ -148,8 +168,7 @@ export function useAdGate() {
 
     const currentClicks = record?.clicks ?? 0;
     const nextClicks = currentClicks + 1;
-    const cooldownMs = Math.max(1, settings.ad_cooldown_seconds || 30) * 1000;
-    const sessionUnlockMs = Math.max(MIN_SESSION_UNLOCK_MS, cooldownMs);
+    const sessionUnlockMs = Math.max(MIN_SESSION_UNLOCK_MS, waitMs);
 
     store[key] = {
       clicks: nextClicks,
@@ -160,10 +179,12 @@ export function useAdGate() {
     setTick((t) => t + 1);
 
     if (nextClicks >= pending.clicksRequired) {
-      setGateMessage('ভিডিওটি আনলক হয়েছে! এখন আবার ক্লিক করে দেখুন।');
+      setWarningMessage('ভিডিওটি আনলক হয়েছে! এখন আবার ক্লিক করে দেখুন।');
     } else {
       const remaining = pending.clicksRequired - nextClicks;
-      setGateMessage(`সফল! আনলক করতে আরও ${remaining} বার ক্লিক করুন।`);
+      setWarningMessage(
+        `সফল! আনলক করতে আরও ${toBanglaDigits(remaining)}টি অ্যাড ক্লিক করুন।`
+      );
     }
 
     // Log valid ad click to Supabase
@@ -180,7 +201,7 @@ export function useAdGate() {
       .then(({ error }) => {
         if (error) console.error('Ad click RPC error:', error.message);
       });
-  }, [settings.ad_cooldown_seconds]);
+  }, [cooldownSeconds, waitMs]);
 
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -202,18 +223,26 @@ export function useAdGate() {
   }, [verifyPendingReturn]);
 
   const getGateStatus = useCallback(
-    (gateType: 'main' | 'sub', targetId: string, customAdLink?: string | null) => {
+    (
+      gateType: 'main' | 'sub',
+      targetId: string,
+      customAdLink?: string | null
+    ): GateStatusResult => {
       if (isAdmin) {
-        return { unlocked: true, clicksDone: 0, clicksRequired: 0 };
+        return { unlocked: true, clicksDone: 0, clicksRequired: 0, remainingClicks: 0 };
       }
 
-      const clicksRequired =
-        gateType === 'main' ? settings.clicks_required_main : settings.clicks_required_sub;
+      const clicksRequired = gateType === 'main' ? mainClicksRequired : subClicksRequired;
       const hasAdLink =
         Boolean(customAdLink?.trim()) || settings.ad_direct_links.length > 0;
 
       if (clicksRequired <= 0 || !hasAdLink) {
-        return { unlocked: true, clicksDone: clicksRequired, clicksRequired };
+        return {
+          unlocked: true,
+          clicksDone: clicksRequired,
+          clicksRequired,
+          remainingClicks: 0,
+        };
       }
 
       const key = `${gateType}:${targetId}`;
@@ -222,48 +251,64 @@ export function useAdGate() {
       const now = Date.now();
 
       if (!record) {
-        return { unlocked: false, clicksDone: 0, clicksRequired };
+        return {
+          unlocked: false,
+          clicksDone: 0,
+          clicksRequired,
+          remainingClicks: clicksRequired,
+        };
       }
 
       if (
         record.clicks >= clicksRequired &&
         (record.unlockedUntil === 0 || now < record.unlockedUntil)
       ) {
-        return { unlocked: true, clicksDone: record.clicks, clicksRequired };
+        return {
+          unlocked: true,
+          clicksDone: record.clicks,
+          clicksRequired,
+          remainingClicks: 0,
+        };
       }
 
       if (record.unlockedUntil > 0 && now >= record.unlockedUntil) {
-        return { unlocked: false, clicksDone: 0, clicksRequired };
+        return {
+          unlocked: false,
+          clicksDone: 0,
+          clicksRequired,
+          remainingClicks: clicksRequired,
+        };
       }
 
+      const clicksDone = Math.min(record.clicks, clicksRequired);
       return {
         unlocked: false,
-        clicksDone: Math.min(record.clicks, clicksRequired),
+        clicksDone,
         clicksRequired,
+        remainingClicks: Math.max(0, clicksRequired - clicksDone),
       };
     },
-    [
-      isAdmin,
-      settings.clicks_required_main,
-      settings.clicks_required_sub,
-      settings.ad_direct_links.length,
-    ]
+    [isAdmin, mainClicksRequired, subClicksRequired, settings.ad_direct_links.length]
   );
 
   const triggerGate = useCallback(
-    ({ gateType, targetId, videoId, customAdLink }: GateCheckParams): GateCheckResult => {
+    ({ gateType, targetId, videoId, customAdLink }: GateCheckParams): GateStatusResult => {
       if (isAdmin) {
-        return { unlocked: true, clicksDone: 0, clicksRequired: 0 };
+        return { unlocked: true, clicksDone: 0, clicksRequired: 0, remainingClicks: 0 };
       }
 
-      const clicksRequired =
-        gateType === 'main' ? settings.clicks_required_main : settings.clicks_required_sub;
+      const clicksRequired = gateType === 'main' ? mainClicksRequired : subClicksRequired;
 
       const adUrl =
         customAdLink?.trim() || getNextRotatedAdLink(settings.ad_direct_links);
 
       if (clicksRequired <= 0 || !adUrl) {
-        return { unlocked: true, clicksDone: clicksRequired, clicksRequired };
+        return {
+          unlocked: true,
+          clicksDone: clicksRequired,
+          clicksRequired,
+          remainingClicks: 0,
+        };
       }
 
       const key = `${gateType}:${targetId}`;
@@ -282,16 +327,28 @@ export function useAdGate() {
         (record!.unlockedUntil === 0 || record!.unlockedUntil > now);
 
       if (isCurrentlyUnlocked) {
-        return { unlocked: true, clicksDone: currentClicks, clicksRequired };
+        return {
+          unlocked: true,
+          clicksDone: currentClicks,
+          clicksRequired,
+          remainingClicks: 0,
+        };
       }
 
-      // 3-second cooldown between valid clicks
-      if (record?.lastValidClickAt && now - record.lastValidClickAt < CLICK_COOLDOWN_MS) {
-        setGateMessage('অনুগ্রহ করে ৩ সেকেন্ড অপেক্ষা করে আবার ক্লিক করুন।');
-        return { unlocked: false, clicksDone: currentClicks, clicksRequired };
+      // Dynamic cooldown between valid clicks
+      if (record?.lastValidClickAt && now - record.lastValidClickAt < waitMs) {
+        setWarningMessage(
+          `অনুগ্রহ করে ${toBanglaDigits(cooldownSeconds)} সেকেন্ড অপেক্ষা করে আবার ক্লিক করুন।`
+        );
+        return {
+          unlocked: false,
+          clicksDone: currentClicks,
+          clicksRequired,
+          remainingClicks: Math.max(0, clicksRequired - currentClicks),
+        };
       }
 
-      // Record pending click and open ad tab; count only after >=5s return
+      // Record pending click and open ad tab; count only after >= cooldownSeconds return
       const pending: PendingAdClick = {
         gateType,
         targetId,
@@ -304,15 +361,29 @@ export function useAdGate() {
 
       window.open(adUrl, '_blank', 'noopener,noreferrer');
 
-      return { unlocked: false, clicksDone: currentClicks, clicksRequired };
+      return {
+        unlocked: false,
+        clicksDone: currentClicks,
+        clicksRequired,
+        remainingClicks: Math.max(0, clicksRequired - currentClicks),
+      };
     },
     [
       isAdmin,
-      settings.clicks_required_main,
-      settings.clicks_required_sub,
+      mainClicksRequired,
+      subClicksRequired,
       settings.ad_direct_links,
+      waitMs,
+      cooldownSeconds,
     ]
   );
 
-  return { getGateStatus, triggerGate, gateMessage, clearGateMessage: () => setGateMessage(null) };
+  return {
+    getGateStatus,
+    triggerGate,
+    cooldownSeconds,
+    warningMessage,
+    gateMessage: warningMessage,
+    clearGateMessage: () => setWarningMessage(null),
+  };
 }
