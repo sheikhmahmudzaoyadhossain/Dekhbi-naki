@@ -15,7 +15,6 @@ import type { VideoWithSubCount } from '../types/database';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import {
-  HomepageFloatingScripts,
   HomepageNativeBanner,
   HomepageSideAndDisplayBanners,
 } from '../components/HomepageAds';
@@ -212,9 +211,6 @@ export function HomePage() {
         activeFilter={activeFilter}
         onFilterSelect={handleFilterSelect}
       />
-
-      {/* Homepage-Only Floating / Popunder / Social Bar Ad Scripts */}
-      <HomepageFloatingScripts />
 
       <main className="mx-auto max-w-7xl space-y-8 px-3 py-5 sm:px-6 sm:py-6">
         {/* 1. Weekly Highlights Auto-Sliding Hero Carousel */}

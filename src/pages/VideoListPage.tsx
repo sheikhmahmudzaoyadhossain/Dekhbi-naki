@@ -14,6 +14,10 @@ import { supabase } from '../lib/supabase';
 import type { VideoWithSubCount } from '../types/database';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
+import {
+  HomepageNativeBanner,
+  HomepageSideAndDisplayBanners,
+} from '../components/HomepageAds';
 import { VideoCard } from '../components/VideoCard';
 import { Pagination } from '../components/Pagination';
 import { toBanglaDigits, useAdGate } from '../hooks/useAdGate';
@@ -230,6 +234,9 @@ export function VideoListPage({ mode }: VideoListPageProps) {
             />
           </>
         )}
+
+        <HomepageSideAndDisplayBanners />
+        <HomepageNativeBanner />
       </main>
 
       <Footer />

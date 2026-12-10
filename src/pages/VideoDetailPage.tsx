@@ -6,6 +6,10 @@ import type { SubVideo, Video } from '../types/database';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import {
+  HomepageNativeBanner,
+  HomepageSideAndDisplayBanners,
+} from '../components/HomepageAds';
+import {
   extractGoogleDriveFileId,
   isDirectVideoFile,
   VideoPlayer,
@@ -396,6 +400,11 @@ export function VideoDetailPage() {
             </div>
           )
         )}
+
+        <div className="mt-8">
+          <HomepageSideAndDisplayBanners />
+          <HomepageNativeBanner />
+        </div>
       </main>
 
       <Footer />

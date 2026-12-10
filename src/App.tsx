@@ -7,6 +7,7 @@ import { HomePage } from './pages/HomePage';
 import { VideoListPage } from './pages/VideoListPage';
 import { VideoDetailPage } from './pages/VideoDetailPage';
 import { AdminPage } from './pages/AdminPage';
+import { GlobalAds } from './components/GlobalAds';
 
 export function App() {
   return (
@@ -15,6 +16,7 @@ export function App() {
         <R2SyncProvider>
           <ConfirmProvider>
             <BrowserRouter>
+              <GlobalAds />
               <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/videos" element={<VideoListPage mode="all" />} />
