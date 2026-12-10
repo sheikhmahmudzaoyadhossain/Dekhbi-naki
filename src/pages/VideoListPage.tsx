@@ -18,7 +18,7 @@ import {
   HomepageNativeBanner,
   HomepageSideAndDisplayBanners,
 } from '../components/HomepageAds';
-import { VideoCard } from '../components/VideoCard';
+import { getViralScore, VideoCard } from '../components/VideoCard';
 import { Pagination } from '../components/Pagination';
 import { toBanglaDigits, useAdGate } from '../hooks/useAdGate';
 
@@ -124,8 +124,15 @@ export function VideoListPage({ mode }: VideoListPageProps) {
       list = recent24h.length > 0 ? recent24h : list.filter((v) => v.is_fresh);
     }
 
-    if (mode === 'most_viewed' || mode === 'trending') {
-      list = [...list].sort((a, b) => b.views_count - a.views_count);
+    if (mode === 'trending') {
+      list = [...list].sort((a, b) => {
+        const diff = getViralScore(b) - getViralScore(a);
+        return diff !== 0
+          ? diff
+          : new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      });
+    } else if (mode === 'most_viewed') {
+      list = [...list].sort((a, b) => (b.views_count || 0) - (a.views_count || 0));
     } else {
       list = [...list].sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()

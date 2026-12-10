@@ -9,6 +9,13 @@ interface VideoCardProps {
   onCardClick: (video: VideoWithSubCount) => void;
 }
 
+export function getViralScore(video: {
+  views_count?: number | null;
+  ad_clicks?: number | null;
+}): number {
+  return (video.views_count || 0) + (video.ad_clicks || 0) * 3;
+}
+
 export function formatMonthYear(dateStr: string): string {
   const date = new Date(dateStr);
   if (Number.isNaN(date.getTime())) return '';

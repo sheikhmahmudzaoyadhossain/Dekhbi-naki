@@ -75,10 +75,24 @@ export function SiteSettingsProvider({ children }: { children: React.ReactNode }
   }, [refreshSettings]);
 
   useEffect(() => {
-    if (settings.site_name) {
-      document.title = settings.site_name;
-    }
-  }, [settings.site_name]);
+    document.title = settings.site_name?.trim() || 'Dekhbi Naki';
+
+    const logoUrl = settings.logo_url?.trim();
+    if (!logoUrl) return;
+
+    const upsertIconLink = (rel: string) => {
+      let link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = rel;
+        document.head.appendChild(link);
+      }
+      link.href = logoUrl;
+    };
+
+    upsertIconLink('icon');
+    upsertIconLink('apple-touch-icon');
+  }, [settings.site_name, settings.logo_url]);
 
   return (
     <SiteSettingsContext.Provider value={{ settings, loading, refreshSettings }}>

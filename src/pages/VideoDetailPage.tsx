@@ -116,7 +116,7 @@ export function VideoDetailPage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const viewLoggedRef = useRef<string | null>(null);
 
-  const { isAdmin } = useAuth();
+  const { isAdmin, authLoading } = useAuth();
   const { getGateStatus, triggerGate, cooldownSeconds, warningMessage } = useAdGate();
 
   useEffect(() => {
@@ -162,23 +162,6 @@ export function VideoDetailPage() {
       if (!active) return;
       setSubVideos((subsData as SubVideo[]) ?? []);
       setLoading(false);
-
-      if (!isAdmin && viewLoggedRef.current !== typedVideo.id) {
-        viewLoggedRef.current = typedVideo.id;
-        const sessionKey = `viewed_${typedVideo.id}`;
-        try {
-          if (!sessionStorage.getItem(sessionKey)) {
-            sessionStorage.setItem(sessionKey, '1');
-            void supabase.rpc('increment_video_view', {
-              p_video_id: typedVideo.id,
-            });
-          }
-        } catch {
-          void supabase.rpc('increment_video_view', {
-            p_video_id: typedVideo.id,
-          });
-        }
-      }
     }
 
     loadVideo();
@@ -186,6 +169,47 @@ export function VideoDetailPage() {
       active = false;
     };
   }, [slug, id]);
+
+  useEffect(() => {
+    if (!video?.id || authLoading || isAdmin) return;
+    if (viewLoggedRef.current === video.id) return;
+
+    const sessionKey = `viewed_${video.id}`;
+    try {
+      if (sessionStorage.getItem(sessionKey)) {
+        viewLoggedRef.current = video.id;
+        return;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+
+    viewLoggedRef.current = video.id;
+    const videoId = video.id;
+
+    (async () => {
+      const { error: rpcError } = await supabase.rpc('increment_video_view', {
+        p_video_id: videoId,
+      });
+
+      if (rpcError) {
+        console.error('Failed to increment video view:', rpcError.message);
+        return;
+      }
+
+      try {
+        sessionStorage.setItem(sessionKey, '1');
+      } catch {
+        // Ignore storage errors
+      }
+
+      setVideo((prev) =>
+        prev && prev.id === videoId
+          ? { ...prev, views_count: (prev.views_count || 0) + 1 }
+          : prev
+      );
+    })();
+  }, [video?.id, authLoading, isAdmin]);
 
   useEffect(() => {
     if (!toastMessage) return;

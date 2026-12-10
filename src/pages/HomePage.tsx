@@ -18,7 +18,7 @@ import {
   HomepageNativeBanner,
   HomepageSideAndDisplayBanners,
 } from '../components/HomepageAds';
-import { formatMonthYear, VideoCard } from '../components/VideoCard';
+import { formatMonthYear, getViralScore, VideoCard } from '../components/VideoCard';
 import { Pagination } from '../components/Pagination';
 import { toBanglaDigits, useAdGate } from '../hooks/useAdGate';
 
@@ -26,6 +26,8 @@ type FilterTab = 'all' | 'trending' | 'latest' | 'most_viewed' | 'fresh';
 
 const ITEMS_PER_PAGE = 12;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const HIGHLIGHT_LIMIT = 5;
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -91,8 +93,28 @@ export function HomePage() {
 
   const heroVideos = useMemo(() => {
     if (videos.length === 0) return [];
-    const featured = videos.filter((v) => v.is_featured);
-    return featured.length > 0 ? featured : videos.slice(0, 5);
+    const now = Date.now();
+    const byViralDesc = (a: VideoWithSubCount, b: VideoWithSubCount) => {
+      const scoreDiff = getViralScore(b) - getViralScore(a);
+      if (scoreDiff !== 0) return scoreDiff;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    };
+
+    const recent7d = videos
+      .filter((v) => now - new Date(v.created_at).getTime() <= SEVEN_DAYS_MS)
+      .sort(byViralDesc);
+
+    const selected = recent7d.slice(0, HIGHLIGHT_LIMIT);
+    if (selected.length < HIGHLIGHT_LIMIT) {
+      const selectedIds = new Set(selected.map((v) => v.id));
+      const overallTop = [...videos]
+        .filter((v) => !selectedIds.has(v.id))
+        .sort(byViralDesc)
+        .slice(0, HIGHLIGHT_LIMIT - selected.length);
+      selected.push(...overallTop);
+    }
+
+    return selected;
   }, [videos]);
 
   useEffect(() => {
@@ -136,8 +158,15 @@ export function HomePage() {
       list = recent24h.length > 0 ? recent24h : list.filter((v) => v.is_fresh);
     }
 
-    if (activeFilter === 'most_viewed' || activeFilter === 'trending') {
-      list = [...list].sort((a, b) => b.views_count - a.views_count);
+    if (activeFilter === 'trending') {
+      list = [...list].sort((a, b) => {
+        const diff = getViralScore(b) - getViralScore(a);
+        return diff !== 0
+          ? diff
+          : new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      });
+    } else if (activeFilter === 'most_viewed') {
+      list = [...list].sort((a, b) => (b.views_count || 0) - (a.views_count || 0));
     } else {
       list = [...list].sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
