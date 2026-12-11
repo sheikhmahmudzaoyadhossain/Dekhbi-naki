@@ -17,14 +17,23 @@ export function GlobalAds() {
 
   const isBlocked = authLoading || isAdmin || location.pathname.startsWith('/admin');
 
-  const popunderCode =
+  const legacyPopunder =
     !isBlocked && settings.ad_popunder_enabled
       ? settings.ad_popunder_code?.trim() || ''
       : '';
-  const socialBarCode =
+  const legacySocialBar =
     !isBlocked && settings.ad_social_bar_enabled
       ? settings.ad_social_bar_code?.trim() || ''
       : '';
+
+  const networkCodes = !isBlocked
+    ? (settings.ad_networks ?? [])
+        .filter((net) => net.enabled)
+        .flatMap((net) => [net.popunder_code?.trim() || '', net.social_bar_code?.trim() || ''])
+        .filter(Boolean)
+    : [];
+
+  const allCodesKey = [legacyPopunder, legacySocialBar, ...networkCodes].filter(Boolean).join('\n<!--SEP-->\n');
 
   useEffect(() => {
     // Cleanup any previously injected nodes
@@ -33,9 +42,9 @@ export function GlobalAds() {
     }
     injectedNodesRef.current = [];
 
-    if (isBlocked) return;
+    if (isBlocked || !allCodesKey) return;
 
-    const codes = [popunderCode, socialBarCode].filter(Boolean);
+    const codes = allCodesKey.split('\n<!--SEP-->\n').filter(Boolean);
     if (codes.length === 0) return;
 
     const added: Node[] = [];
@@ -65,7 +74,7 @@ export function GlobalAds() {
       }
       injectedNodesRef.current = [];
     };
-  }, [isBlocked, popunderCode, socialBarCode]);
+  }, [isBlocked, allCodesKey]);
 
   return null;
 }

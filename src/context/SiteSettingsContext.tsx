@@ -1,12 +1,31 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
-import type { SiteSettings } from '../types/database';
+import type { AdNetworkConfig, SiteSettings } from '../types/database';
+
+function normalizeAdNetworks(raw: unknown): AdNetworkConfig[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+    .map((item) => ({
+      id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : 'custom',
+      name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'Custom Network',
+      enabled: typeof item.enabled === 'boolean' ? item.enabled : true,
+      direct_links: Array.isArray(item.direct_links)
+        ? item.direct_links.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+        : [],
+      popunder_code: typeof item.popunder_code === 'string' ? item.popunder_code : '',
+      social_bar_code: typeof item.social_bar_code === 'string' ? item.social_bar_code : '',
+      banner_300x250_code: typeof item.banner_300x250_code === 'string' ? item.banner_300x250_code : '',
+      native_banner_code: typeof item.native_banner_code === 'string' ? item.native_banner_code : '',
+    }));
+}
 
 const DEFAULT_SETTINGS: SiteSettings = {
   id: 1,
   site_name: 'Dekhbi Naki',
   logo_url: null,
   ad_direct_links: [],
+  ad_networks: [],
   clicks_required_main: 1,
   clicks_required_sub: 1,
   ad_cooldown_minutes: 10,
@@ -61,6 +80,7 @@ export function SiteSettingsProvider({ children }: { children: React.ReactNode }
           ad_direct_links: Array.isArray(data.ad_direct_links)
             ? data.ad_direct_links.filter((u: unknown): u is string => typeof u === 'string' && u.trim().length > 0)
             : [],
+          ad_networks: normalizeAdNetworks(data.ad_networks),
         });
       }
     } catch (err) {

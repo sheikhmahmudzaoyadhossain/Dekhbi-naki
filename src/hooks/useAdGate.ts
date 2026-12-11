@@ -134,6 +134,18 @@ export function useAdGate() {
 
   const waitMs = cooldownSeconds * 1000;
 
+  // Combine legacy direct links and all direct links from enabled ad networks
+  const allDirectLinks = Array.from(
+    new Set([
+      ...(settings.ad_direct_links ?? []).map((u) => u.trim()).filter(Boolean),
+      ...(settings.ad_networks ?? [])
+        .filter((net) => net.enabled)
+        .flatMap((net) => net.direct_links ?? [])
+        .map((u) => u.trim())
+        .filter(Boolean),
+    ])
+  );
+
   useEffect(() => {
     if (!warningMessage) return;
     const timer = setTimeout(() => setWarningMessage(null), 5000);
@@ -234,7 +246,7 @@ export function useAdGate() {
 
       const clicksRequired = gateType === 'main' ? mainClicksRequired : subClicksRequired;
       const hasAdLink =
-        Boolean(customAdLink?.trim()) || settings.ad_direct_links.length > 0;
+        Boolean(customAdLink?.trim()) || allDirectLinks.length > 0;
 
       if (clicksRequired <= 0 || !hasAdLink) {
         return {
@@ -288,7 +300,7 @@ export function useAdGate() {
         remainingClicks: Math.max(0, clicksRequired - clicksDone),
       };
     },
-    [isAdmin, mainClicksRequired, subClicksRequired, settings.ad_direct_links.length]
+    [isAdmin, mainClicksRequired, subClicksRequired, allDirectLinks.length]
   );
 
   const triggerGate = useCallback(
@@ -300,7 +312,7 @@ export function useAdGate() {
       const clicksRequired = gateType === 'main' ? mainClicksRequired : subClicksRequired;
 
       const adUrl =
-        customAdLink?.trim() || getNextRotatedAdLink(settings.ad_direct_links);
+        customAdLink?.trim() || getNextRotatedAdLink(allDirectLinks);
 
       if (clicksRequired <= 0 || !adUrl) {
         return {
@@ -372,7 +384,7 @@ export function useAdGate() {
       isAdmin,
       mainClicksRequired,
       subClicksRequired,
-      settings.ad_direct_links,
+      allDirectLinks,
       waitMs,
       cooldownSeconds,
     ]

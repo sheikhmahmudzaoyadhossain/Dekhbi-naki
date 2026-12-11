@@ -1,10 +1,22 @@
 export type VideoType = 'embed' | 'direct' | 'external';
 
+export interface AdNetworkConfig {
+  id: string; // 'adsterra' | 'hilltopads' | 'exoclick' | 'trafficstars' | 'monetag' | 'juicyads' | 'clickadu' | 'custom'
+  name: string;
+  enabled: boolean;
+  direct_links: string[];
+  popunder_code: string;
+  social_bar_code: string; // Social Bar / In-Page Push / MultiTag
+  banner_300x250_code: string;
+  native_banner_code: string;
+}
+
 export interface SiteSettings {
   id: number;
   site_name: string;
   logo_url: string | null;
   ad_direct_links: string[];
+  ad_networks: AdNetworkConfig[];
   clicks_required_main: number;
   clicks_required_sub: number;
   ad_cooldown_minutes: number;

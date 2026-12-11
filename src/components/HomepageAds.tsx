@@ -8,7 +8,8 @@ interface AdSectionProps {
 }
 
 /**
- * Renders the Native Banner ad unit (and optional Smartlink pill) on public pages.
+ * Renders all active Native Banner ad units (legacy + enabled ad_networks)
+ * and optional Smartlink pill on public pages.
  * Automatically disabled for logged-in admins or on /admin routes.
  */
 export function HomepageNativeBanner({ compact = false }: AdSectionProps) {
@@ -20,29 +21,41 @@ export function HomepageNativeBanner({ compact = false }: AdSectionProps) {
     return null;
   }
 
-  const nativeEnabled = settings.ad_native_banner_enabled !== false;
-  const hasNative = Boolean(nativeEnabled && settings.ad_native_banner_code?.trim());
+  const nativeCodes: { key: string; code: string }[] = [];
+
+  const legacyEnabled = settings.ad_native_banner_enabled !== false;
+  if (legacyEnabled && settings.ad_native_banner_code?.trim()) {
+    nativeCodes.push({ key: 'legacy-native', code: settings.ad_native_banner_code.trim() });
+  }
+
+  (settings.ad_networks ?? []).forEach((net, idx) => {
+    if (net.enabled && net.native_banner_code?.trim()) {
+      nativeCodes.push({ key: `${net.id}-${idx}-native`, code: net.native_banner_code.trim() });
+    }
+  });
+
   const smartlinkEnabled = settings.ad_smartlink_enabled !== false;
   const smartlink = smartlinkEnabled ? settings.ad_smartlink_url?.trim() : '';
 
-  if (!hasNative && !smartlink) return null;
+  if (nativeCodes.length === 0 && !smartlink) return null;
 
   return (
     <section
       aria-label="Sponsored Native Content"
       className={
         compact
-          ? 'w-full max-w-full overflow-hidden my-3'
-          : 'max-w-7xl mx-auto px-3 sm:px-6 my-4'
+          ? 'w-full max-w-full overflow-hidden my-3 space-y-3'
+          : 'max-w-7xl mx-auto px-3 sm:px-6 my-4 space-y-3'
       }
     >
-      {hasNative && (
+      {nativeCodes.map((item) => (
         <AdUnit
-          code={settings.ad_native_banner_code}
-          enabled={nativeEnabled}
+          key={item.key}
+          code={item.code}
+          enabled
           variant="native"
         />
-      )}
+      ))}
 
       {smartlink && (
         <div className="flex justify-center mt-2">
@@ -61,7 +74,8 @@ export function HomepageNativeBanner({ compact = false }: AdSectionProps) {
 }
 
 /**
- * Renders the Display Banner (e.g., 300x250 / 320x50) in a clean centered container.
+ * Renders all active 300x250 / Display Banner units (legacy + enabled ad_networks)
+ * in a clean centered container.
  * Automatically disabled for logged-in admins or on /admin routes.
  */
 export function HomepageSideAndDisplayBanners({ compact = false }: AdSectionProps) {
@@ -73,8 +87,20 @@ export function HomepageSideAndDisplayBanners({ compact = false }: AdSectionProp
     return null;
   }
 
-  const displayEnabled = settings.ad_sidebar_banner_enabled !== false;
-  if (!displayEnabled || !settings.ad_sidebar_banner_code?.trim()) {
+  const displayCodes: { key: string; code: string }[] = [];
+
+  const legacyEnabled = settings.ad_sidebar_banner_enabled !== false;
+  if (legacyEnabled && settings.ad_sidebar_banner_code?.trim()) {
+    displayCodes.push({ key: 'legacy-display', code: settings.ad_sidebar_banner_code.trim() });
+  }
+
+  (settings.ad_networks ?? []).forEach((net, idx) => {
+    if (net.enabled && net.banner_300x250_code?.trim()) {
+      displayCodes.push({ key: `${net.id}-${idx}-display`, code: net.banner_300x250_code.trim() });
+    }
+  });
+
+  if (displayCodes.length === 0) {
     return null;
   }
 
@@ -83,15 +109,18 @@ export function HomepageSideAndDisplayBanners({ compact = false }: AdSectionProp
       aria-label="Sponsored Display Banner"
       className={
         compact
-          ? 'w-full max-w-full overflow-hidden flex justify-center my-3'
-          : 'max-w-7xl mx-auto px-3 sm:px-6 my-4'
+          ? 'w-full max-w-full overflow-hidden flex flex-col items-center gap-3 my-3'
+          : 'max-w-7xl mx-auto px-3 sm:px-6 my-4 flex flex-wrap items-center justify-center gap-4'
       }
     >
-      <AdUnit
-        code={settings.ad_sidebar_banner_code}
-        enabled={displayEnabled}
-        variant="display"
-      />
+      {displayCodes.map((item) => (
+        <AdUnit
+          key={item.key}
+          code={item.code}
+          enabled
+          variant="display"
+        />
+      ))}
     </section>
   );
 }
