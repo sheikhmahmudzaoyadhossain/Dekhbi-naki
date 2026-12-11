@@ -5,7 +5,6 @@ import {
   ChevronUp,
   Globe,
   Image as ImageIcon,
-  Megaphone,
   Plus,
   Save,
   ShieldCheck,
@@ -98,19 +97,6 @@ export function SiteSettingsForm() {
   const [expandedNetworks, setExpandedNetworks] = useState<Record<number, boolean>>({});
   const [newNetworkLinks, setNewNetworkLinks] = useState<Record<number, string>>({});
 
-  // Legacy / Global Ad Units
-  const [popunderCode, setPopunderCode] = useState(settings.ad_popunder_code ?? '');
-  const [socialBarCode, setSocialBarCode] = useState(settings.ad_social_bar_code ?? '');
-  const [nativeBannerCode, setNativeBannerCode] = useState(settings.ad_native_banner_code ?? '');
-  const [sidebarBannerCode, setSidebarBannerCode] = useState(settings.ad_sidebar_banner_code ?? '');
-  const [smartlinkUrl, setSmartlinkUrl] = useState(settings.ad_smartlink_url ?? '');
-
-  const [popunderEnabled, setPopunderEnabled] = useState(settings.ad_popunder_enabled ?? true);
-  const [socialBarEnabled, setSocialBarEnabled] = useState(settings.ad_social_bar_enabled ?? true);
-  const [nativeBannerEnabled, setNativeBannerEnabled] = useState(settings.ad_native_banner_enabled ?? true);
-  const [sidebarBannerEnabled, setSidebarBannerEnabled] = useState(settings.ad_sidebar_banner_enabled ?? true);
-  const [smartlinkEnabled, setSmartlinkEnabled] = useState(settings.ad_smartlink_enabled ?? true);
-
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -122,16 +108,6 @@ export function SiteSettingsForm() {
     setAdNetworks(settings.ad_networks ?? []);
     setClicksSub(settings.clicks_required_sub);
     setCooldownSeconds(settings.ad_cooldown_seconds);
-    setPopunderCode(settings.ad_popunder_code ?? '');
-    setSocialBarCode(settings.ad_social_bar_code ?? '');
-    setNativeBannerCode(settings.ad_native_banner_code ?? '');
-    setSidebarBannerCode(settings.ad_sidebar_banner_code ?? '');
-    setSmartlinkUrl(settings.ad_smartlink_url ?? '');
-    setPopunderEnabled(settings.ad_popunder_enabled ?? true);
-    setSocialBarEnabled(settings.ad_social_bar_enabled ?? true);
-    setNativeBannerEnabled(settings.ad_native_banner_enabled ?? true);
-    setSidebarBannerEnabled(settings.ad_sidebar_banner_enabled ?? true);
-    setSmartlinkEnabled(settings.ad_smartlink_enabled ?? true);
   }, [settings]);
 
   const handleLogoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -232,16 +208,6 @@ export function SiteSettingsForm() {
           clicks_required_main: settings.clicks_required_main,
           clicks_required_sub: Math.max(0, Number(clicksSub) || 0),
           ad_cooldown_seconds: Math.max(1, Math.floor(Number(cooldownSeconds) || 30)),
-          ad_popunder_code: popunderCode.trim() || null,
-          ad_social_bar_code: socialBarCode.trim() || null,
-          ad_native_banner_code: nativeBannerCode.trim() || null,
-          ad_sidebar_banner_code: sidebarBannerCode.trim() || null,
-          ad_smartlink_url: smartlinkUrl.trim() || null,
-          ad_popunder_enabled: popunderEnabled,
-          ad_social_bar_enabled: socialBarEnabled,
-          ad_native_banner_enabled: nativeBannerEnabled,
-          ad_sidebar_banner_enabled: sidebarBannerEnabled,
-          ad_smartlink_enabled: smartlinkEnabled,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'id' }
@@ -670,123 +636,6 @@ export function SiteSettingsForm() {
             })}
           </div>
         )}
-      </div>
-
-      {/* Bottom Section: Legacy / Global Ad Units */}
-      <div className="space-y-4">
-        <div className="flex items-center gap-2">
-          <Megaphone className="h-4 w-4 text-amber-400" />
-          <h3 className="text-base font-bold text-white">
-            Global / Legacy Ad Units (Optional)
-          </h3>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {/* Popunder */}
-          <div className="rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 backdrop-blur-md">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-white">Popunder Script</span>
-              <AdTogglePill
-                enabled={popunderEnabled}
-                onToggle={() => setPopunderEnabled((v) => !v)}
-                label="Popunder Script"
-              />
-            </div>
-            <textarea
-              rows={4}
-              value={popunderCode}
-              onChange={(e) => setPopunderCode(e.target.value)}
-              placeholder="<script>...</script>"
-              className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-base text-zinc-200 outline-none transition-opacity focus:border-amber-500 sm:text-xs ${
-                popunderEnabled ? '' : 'opacity-50'
-              }`}
-            />
-          </div>
-
-          {/* Social Bar */}
-          <div className="rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 backdrop-blur-md">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-white">Social Bar / Floating</span>
-              <AdTogglePill
-                enabled={socialBarEnabled}
-                onToggle={() => setSocialBarEnabled((v) => !v)}
-                label="Social Bar Script"
-              />
-            </div>
-            <textarea
-              rows={4}
-              value={socialBarCode}
-              onChange={(e) => setSocialBarCode(e.target.value)}
-              placeholder="<script>...</script>"
-              className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-base text-zinc-200 outline-none transition-opacity focus:border-amber-500 sm:text-xs ${
-                socialBarEnabled ? '' : 'opacity-50'
-              }`}
-            />
-          </div>
-
-          {/* Native Banner */}
-          <div className="rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 backdrop-blur-md">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-white">Native Banner</span>
-              <AdTogglePill
-                enabled={nativeBannerEnabled}
-                onToggle={() => setNativeBannerEnabled((v) => !v)}
-                label="Native Banner Script"
-              />
-            </div>
-            <textarea
-              rows={4}
-              value={nativeBannerCode}
-              onChange={(e) => setNativeBannerCode(e.target.value)}
-              placeholder="<!-- Native banner container & script -->"
-              className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-base text-zinc-200 outline-none transition-opacity focus:border-amber-500 sm:text-xs ${
-                nativeBannerEnabled ? '' : 'opacity-50'
-              }`}
-            />
-          </div>
-
-          {/* Side / Display Banner */}
-          <div className="rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 backdrop-blur-md">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-white">Side / Display Banner</span>
-              <AdTogglePill
-                enabled={sidebarBannerEnabled}
-                onToggle={() => setSidebarBannerEnabled((v) => !v)}
-                label="Side Display Banner Script"
-              />
-            </div>
-            <textarea
-              rows={4}
-              value={sidebarBannerCode}
-              onChange={(e) => setSidebarBannerCode(e.target.value)}
-              placeholder="<!-- Sidebar / display banner script -->"
-              className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-base text-zinc-200 outline-none transition-opacity focus:border-amber-500 sm:text-xs ${
-                sidebarBannerEnabled ? '' : 'opacity-50'
-              }`}
-            />
-          </div>
-
-          {/* Smartlink URL */}
-          <div className="rounded-2xl border border-white/10 bg-[#12141a]/85 p-4 backdrop-blur-md md:col-span-2 lg:col-span-2">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-white">Smartlink URL</span>
-              <AdTogglePill
-                enabled={smartlinkEnabled}
-                onToggle={() => setSmartlinkEnabled((v) => !v)}
-                label="Smartlink URL"
-              />
-            </div>
-            <input
-              type="url"
-              value={smartlinkUrl}
-              onChange={(e) => setSmartlinkUrl(e.target.value)}
-              placeholder="https://..."
-              className={`w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-base text-white outline-none transition-opacity focus:border-amber-500 sm:text-sm ${
-                smartlinkEnabled ? '' : 'opacity-50'
-              }`}
-            />
-          </div>
-        </div>
       </div>
 
       <div className="flex justify-end">
