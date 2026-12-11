@@ -242,8 +242,9 @@ export function VideoListPage({ mode }: VideoListPageProps) {
           </>
         )}
 
+        <HomepageNativeBanner slotIndex={0} />
         <HomepageSideAndDisplayBanners />
-        <HomepageNativeBanner />
+        <HomepageNativeBanner fromIndex={1} />
       </main>
 
       <Footer />

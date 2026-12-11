@@ -402,8 +402,8 @@ export function HomePage() {
           </section>
         )}
 
-        {/* Dedicated Centered Native Banner Slot (between Fresh in 24 Hours and Trending Now) */}
-        <HomepageNativeBanner />
+        {/* Dedicated Centered Native Banner #1 Slot (between Fresh in 24 Hours and Trending Now) */}
+        <HomepageNativeBanner slotIndex={0} />
 
         {/* 4. Trending Now Grid (4-col desktop / 2-col mobile) + Numbered Pagination */}
         <section>
@@ -468,8 +468,9 @@ export function HomePage() {
           )}
         </section>
 
-        {/* Side / Display Banners (Desktop side rails + mobile non-overlapping footer slot) */}
+        {/* Side / Display Banners & Additional Native Banners */}
         <HomepageSideAndDisplayBanners />
+        <HomepageNativeBanner fromIndex={1} />
       </main>
 
       <Footer />

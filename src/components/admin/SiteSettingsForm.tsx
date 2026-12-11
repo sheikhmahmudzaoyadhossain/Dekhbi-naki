@@ -41,7 +41,6 @@ function createEmptyNetwork(id: string, name: string): AdNetworkConfig {
 
 function countActiveNetworkUnits(net: AdNetworkConfig): number {
   let count = 0;
-  if (net.direct_links.length > 0) count += 1;
   if (net.popunder_code.trim()) count += 1;
   if (net.social_bar_code.trim()) count += 1;
   if (net.banner_300x250_code.trim()) count += 1;
@@ -95,7 +94,6 @@ export function SiteSettingsForm() {
   // Multi-Network Ad Manager
   const [adNetworks, setAdNetworks] = useState<AdNetworkConfig[]>(settings.ad_networks ?? []);
   const [expandedNetworks, setExpandedNetworks] = useState<Record<number, boolean>>({});
-  const [newNetworkLinks, setNewNetworkLinks] = useState<Record<number, string>>({});
 
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -161,23 +159,6 @@ export function SiteSettingsForm() {
 
   const removeNetwork = (index: number) => {
     setAdNetworks((prev) => prev.filter((_, idx) => idx !== index));
-  };
-
-  const handleAddNetworkDirectLink = (netIndex: number) => {
-    const raw = (newNetworkLinks[netIndex] ?? '').trim();
-    if (!raw) return;
-    const net = adNetworks[netIndex];
-    if (!net) return;
-    updateNetwork(netIndex, { direct_links: [...net.direct_links, raw] });
-    setNewNetworkLinks((prev) => ({ ...prev, [netIndex]: '' }));
-  };
-
-  const handleRemoveNetworkDirectLink = (netIndex: number, linkIdx: number) => {
-    const net = adNetworks[netIndex];
-    if (!net) return;
-    updateNetwork(netIndex, {
-      direct_links: net.direct_links.filter((_, idx) => idx !== linkIdx),
-    });
   };
 
   const handleSave = async (e: FormEvent) => {
@@ -349,7 +330,7 @@ export function SiteSettingsForm() {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-              Global / Legacy Direct Link Ad URLs (Rotated with active networks)
+              Direct Link Ad URLs (Rotated per click)
             </label>
             <div className="flex gap-2">
               <input
@@ -516,57 +497,10 @@ export function SiteSettingsForm() {
                   {/* Card Body */}
                   {isExpanded && (
                     <div
-                      className={`space-y-4 p-4 transition-opacity ${
+                      className={`p-4 transition-opacity ${
                         net.enabled ? '' : 'opacity-50'
                       }`}
                     >
-                      {/* Direct Links */}
-                      <div>
-                        <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                          Direct Links (Click-Gate Rotation)
-                        </label>
-                        <div className="flex gap-2">
-                          <input
-                            type="url"
-                            value={newNetworkLinks[netIdx] ?? ''}
-                            onChange={(e) =>
-                              setNewNetworkLinks((prev) => ({ ...prev, [netIdx]: e.target.value }))
-                            }
-                            placeholder={`https://${net.id}.com/direct-link...`}
-                            className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-base text-white outline-none focus:border-amber-500 sm:text-xs"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleAddNetworkDirectLink(netIdx)}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-zinc-800 px-3 py-2 text-xs font-semibold text-white hover:bg-zinc-700"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                            Add
-                          </button>
-                        </div>
-
-                        {net.direct_links.length > 0 && (
-                          <ul className="mt-2 max-h-24 space-y-1 overflow-y-auto pr-1">
-                            {net.direct_links.map((link, linkIdx) => (
-                              <li
-                                key={`${link}-${linkIdx}`}
-                                className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-xs"
-                              >
-                                <span className="truncate text-zinc-300">{link}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveNetworkDirectLink(netIdx, linkIdx)}
-                                  className="shrink-0 text-zinc-500 hover:text-red-400"
-                                  aria-label="Remove direct link"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-
                       {/* 4 Script Slots */}
                       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div>

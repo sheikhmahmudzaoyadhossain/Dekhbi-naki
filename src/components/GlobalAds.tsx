@@ -4,77 +4,107 @@ import { useSiteSettings } from '../context/SiteSettingsContext';
 import { useAuth } from '../context/AuthContext';
 import { buildExecutableAdElements } from './AdUnit';
 
+interface NetworkScriptGroup {
+  key: string;
+  codes: string[];
+}
+
 /**
- * Injects global body ad scripts (Popunder & Social Bar / Vignette) across all
- * public pages (HomePage, VideoListPage, VideoDetailPage), and strictly removes
- * them on /admin or whenever an admin is logged in.
+ * Injects global body ad scripts (Popunder & Social Bar / In-Page Push / MultiTag)
+ * across all public pages, staggered per network (0ms, 1500ms, 3000ms...) into
+ * isolated containers so multiple third-party scripts do not block or override
+ * each other. Strictly disabled on /admin or whenever an admin is logged in.
  */
 export function GlobalAds() {
   const { settings } = useSiteSettings();
   const { isAdmin, authLoading } = useAuth();
   const location = useLocation();
-  const injectedNodesRef = useRef<Node[]>([]);
+  const containersRef = useRef<HTMLElement[]>([]);
+  const timersRef = useRef<number[]>([]);
 
   const isBlocked = authLoading || isAdmin || location.pathname.startsWith('/admin');
 
-  const legacyPopunder =
-    !isBlocked && settings.ad_popunder_enabled
-      ? settings.ad_popunder_code?.trim() || ''
-      : '';
-  const legacySocialBar =
-    !isBlocked && settings.ad_social_bar_enabled
-      ? settings.ad_social_bar_code?.trim() || ''
-      : '';
+  const groups: NetworkScriptGroup[] = [];
+  if (!isBlocked) {
+    const legacyCodes = [
+      settings.ad_popunder_enabled ? settings.ad_popunder_code?.trim() || '' : '',
+      settings.ad_social_bar_enabled ? settings.ad_social_bar_code?.trim() || '' : '',
+    ].filter(Boolean);
 
-  const networkCodes = !isBlocked
-    ? (settings.ad_networks ?? [])
-        .filter((net) => net.enabled)
-        .flatMap((net) => [net.popunder_code?.trim() || '', net.social_bar_code?.trim() || ''])
-        .filter(Boolean)
-    : [];
+    if (legacyCodes.length > 0) {
+      groups.push({ key: 'legacy', codes: legacyCodes });
+    }
 
-  const allCodesKey = [legacyPopunder, legacySocialBar, ...networkCodes].filter(Boolean).join('\n<!--SEP-->\n');
+    (settings.ad_networks ?? []).forEach((net, idx) => {
+      if (!net.enabled) return;
+      const netCodes = [
+        net.popunder_code?.trim() || '',
+        net.social_bar_code?.trim() || '',
+      ].filter(Boolean);
+      if (netCodes.length > 0) {
+        groups.push({ key: `${net.id}-${idx}`, codes: netCodes });
+      }
+    });
+  }
+
+  const serializedGroups = JSON.stringify(groups);
 
   useEffect(() => {
-    // Cleanup any previously injected nodes
-    for (const node of injectedNodesRef.current) {
-      node.parentNode?.removeChild(node);
-    }
-    injectedNodesRef.current = [];
-
-    if (isBlocked || !allCodesKey) return;
-
-    const codes = allCodesKey.split('\n<!--SEP-->\n').filter(Boolean);
-    if (codes.length === 0) return;
-
-    const added: Node[] = [];
-    for (const code of codes) {
-      const { nonScriptNodes, inlineScripts, externalScripts } =
-        buildExecutableAdElements(code);
-
-      for (const node of nonScriptNodes) {
-        document.body.appendChild(node);
-        added.push(node);
+    const cleanup = () => {
+      for (const id of timersRef.current) {
+        window.clearTimeout(id);
       }
-      for (const s of inlineScripts) {
-        document.body.appendChild(s);
-        added.push(s);
+      timersRef.current = [];
+      for (const el of containersRef.current) {
+        el.parentNode?.removeChild(el);
       }
-      for (const s of externalScripts) {
-        document.body.appendChild(s);
-        added.push(s);
-      }
-    }
-
-    injectedNodesRef.current = added;
-
-    return () => {
-      for (const node of injectedNodesRef.current) {
-        node.parentNode?.removeChild(node);
-      }
-      injectedNodesRef.current = [];
+      containersRef.current = [];
     };
-  }, [isBlocked, allCodesKey]);
+
+    cleanup();
+
+    if (isBlocked) return cleanup;
+
+    const parsed: NetworkScriptGroup[] = JSON.parse(serializedGroups);
+    if (parsed.length === 0) return cleanup;
+
+    const injectGroup = (group: NetworkScriptGroup) => {
+      const root = document.createElement('div');
+      root.setAttribute('data-ad-network-root', group.key);
+      root.style.display = 'contents';
+
+      for (const code of group.codes) {
+        const { nonScriptNodes, inlineScripts, externalScripts } =
+          buildExecutableAdElements(code);
+
+        for (const node of nonScriptNodes) {
+          root.appendChild(node);
+        }
+        for (const s of inlineScripts) {
+          root.appendChild(s);
+        }
+        for (const s of externalScripts) {
+          root.appendChild(s);
+        }
+      }
+
+      document.body.appendChild(root);
+      containersRef.current.push(root);
+    };
+
+    parsed.forEach((group, idx) => {
+      if (idx === 0) {
+        injectGroup(group);
+      } else {
+        const timerId = window.setTimeout(() => {
+          injectGroup(group);
+        }, idx * 1500);
+        timersRef.current.push(timerId);
+      }
+    });
+
+    return cleanup;
+  }, [isBlocked, serializedGroups]);
 
   return null;
 }

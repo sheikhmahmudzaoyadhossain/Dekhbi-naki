@@ -8,6 +8,7 @@ import { Footer } from '../components/Footer';
 import {
   HomepageNativeBanner,
   HomepageSideAndDisplayBanners,
+  useActiveAds,
 } from '../components/HomepageAds';
 import {
   extractGoogleDriveFileId,
@@ -118,15 +119,16 @@ export function VideoDetailPage() {
 
   const { isAdmin, authLoading } = useAuth();
   const { getGateStatus, triggerGate, cooldownSeconds, warningMessage } = useAdGate();
-  const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+  const { displayCodes } = useActiveAds();
+  const [isXlDesktop, setIsXlDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : false
   );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
-    setIsDesktop(mq.matches);
+    const mq = window.matchMedia('(min-width: 1280px)');
+    const onChange = (e: MediaQueryListEvent) => setIsXlDesktop(e.matches);
+    setIsXlDesktop(mq.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
@@ -299,11 +301,20 @@ export function VideoDetailPage() {
     <div className="flex min-h-screen flex-col bg-[#0a0a0c] text-zinc-100">
       <Header />
 
-      {/* Responsive Theatre + Sticky Sidebar Layout */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-2 py-4 sm:px-6 sm:py-8">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
-          {/* Left / Main Column: Cover, Image Parts, Video Parts & Native Banner */}
-          <div className="min-w-0 flex-1 space-y-6">
+      {/* Symmetric Centered 3-Column Layout on xl:, Centered Single Column on < xl */}
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-2 py-4 sm:px-6 sm:py-8">
+        <div className="mx-auto max-w-3xl xl:max-w-none xl:grid xl:grid-cols-[300px_minmax(0,760px)_300px] xl:items-start xl:justify-center xl:gap-6">
+          {/* Left Sticky Sidebar (Banner #1 when 2+ banners exist, else spacer to keep video dead-center) */}
+          <aside className="hidden xl:flex flex-col gap-4 sticky top-20">
+            {isXlDesktop && displayCodes.length >= 2 ? (
+              <HomepageSideAndDisplayBanners slotIndex={0} compact />
+            ) : (
+              <div aria-hidden="true" />
+            )}
+          </aside>
+
+          {/* Center Column (Always Dead-Center): Cover, Image Parts, Video Parts & Native Banners */}
+          <div className="min-w-0 w-full space-y-6">
             {/* 100% Clean Top Cover Image Card */}
             <div className="rounded-3xl bg-gradient-to-r from-teal-400 via-cyan-500 to-purple-500 p-[2px] shadow-[0_0_40px_rgba(45,212,191,0.18)]">
               <div className="relative aspect-video w-full overflow-hidden rounded-[22px] bg-black">
@@ -357,110 +368,124 @@ export function VideoDetailPage() {
                 <div className="rounded-2xl border border-white/10 bg-[#141418] py-12 text-center text-sm text-zinc-500">
                   No video parts added yet.
                 </div>
-                {!isDesktop && <HomepageSideAndDisplayBanners compact />}
+                {!isXlDesktop && <HomepageSideAndDisplayBanners slotIndex={0} compact />}
+                {!isXlDesktop && <HomepageSideAndDisplayBanners fromIndex={1} compact />}
               </>
             ) : (
               videoParts.length > 0 ? (
-                <div className="space-y-6">
-                  {videoParts.map((sub, idx) => {
-                    const status = getGateStatus('sub', sub.id, video.custom_ad_link);
-                    const isPlaying = Boolean(playingSubIds[sub.id]);
+                <>
+                  <div className="space-y-6">
+                    {videoParts.map((sub, idx) => {
+                      const status = getGateStatus('sub', sub.id, video.custom_ad_link);
+                      const isPlaying = Boolean(playingSubIds[sub.id]);
 
-                    return (
-                      <div key={sub.id} className="space-y-4">
-                        <div
-                          className={`rounded-2xl p-[1.5px] transition-all duration-300 ${
-                            status.unlocked
-                              ? 'bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-500 shadow-[0_0_28px_rgba(16,185,129,0.2)]'
-                              : 'bg-gradient-to-r from-teal-400 via-purple-500 to-fuchsia-500 shadow-[0_0_28px_rgba(168,85,247,0.2)]'
-                          }`}
-                        >
-                          <div className="overflow-hidden rounded-[15px] bg-black">
-                            {isPlaying ? (
-                              <VideoPlayer
-                                url={sub.video_url}
-                                videoType={sub.video_type}
-                                title={sub.title}
-                              />
-                            ) : (
+                      return (
+                        <div key={sub.id} className="space-y-4">
+                          <div
+                            className={`rounded-2xl p-[1.5px] transition-all duration-300 ${
+                              status.unlocked
+                                ? 'bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-500 shadow-[0_0_28px_rgba(16,185,129,0.2)]'
+                                : 'bg-gradient-to-r from-teal-400 via-purple-500 to-fuchsia-500 shadow-[0_0_28px_rgba(168,85,247,0.2)]'
+                            }`}
+                          >
+                            <div className="overflow-hidden rounded-[15px] bg-black">
+                              {isPlaying ? (
+                                <VideoPlayer
+                                  url={sub.video_url}
+                                  videoType={sub.video_type}
+                                  title={sub.title}
+                                />
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSubCardClick(sub)}
+                                  className="group relative block aspect-video w-full overflow-hidden bg-black text-left focus:outline-none"
+                                >
+                                  <SubVideoPreviewBackground sub={sub} />
+                                  <div className="absolute inset-0 bg-black/40 transition-colors group-hover:bg-black/30" />
+
+                                  {/* Center Glowing Purple Play Button + "Tap to play." Dark Pill */}
+                                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
+                                    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-purple-600 text-white shadow-[0_0_35px_rgba(147,51,234,0.9)] ring-2 ring-purple-300/40 transition-transform group-hover:scale-110 group-hover:bg-purple-500">
+                                      <Play className="ml-0.5 h-7 w-7 fill-current" />
+                                    </span>
+                                    <span className="rounded-full bg-black/80 px-4 py-1 text-xs font-semibold text-zinc-100 ring-1 ring-white/15 backdrop-blur-md">
+                                      Tap to play.
+                                    </span>
+                                  </div>
+                                </button>
+                              )}
+
+                              {/* Bottom Status Bar */}
                               <button
                                 type="button"
                                 onClick={() => handleSubCardClick(sub)}
-                                className="group relative block aspect-video w-full overflow-hidden bg-black text-left focus:outline-none"
+                                className={`flex w-full flex-col items-center justify-center gap-1 px-4 py-3 text-center transition-colors ${
+                                  status.unlocked
+                                    ? 'border-t border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
+                                    : 'border-t border-purple-500/30 bg-[#141418] text-amber-300 hover:bg-purple-500/15'
+                                }`}
                               >
-                                <SubVideoPreviewBackground sub={sub} />
-                                <div className="absolute inset-0 bg-black/40 transition-colors group-hover:bg-black/30" />
-
-                                {/* Center Glowing Purple Play Button + "Tap to play." Dark Pill */}
-                                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
-                                  <span className="flex h-16 w-16 items-center justify-center rounded-full bg-purple-600 text-white shadow-[0_0_35px_rgba(147,51,234,0.9)] ring-2 ring-purple-300/40 transition-transform group-hover:scale-110 group-hover:bg-purple-500">
-                                    <Play className="ml-0.5 h-7 w-7 fill-current" />
+                                {status.unlocked ? (
+                                  <span className="inline-flex items-center gap-2 text-xs font-bold sm:text-sm">
+                                    <Unlock className="h-4 w-4 text-emerald-400" />
+                                    <span>ভিডিওটি আনলক হয়েছে — এখন দেখুন</span>
                                   </span>
-                                  <span className="rounded-full bg-black/80 px-4 py-1 text-xs font-semibold text-zinc-100 ring-1 ring-white/15 backdrop-blur-md">
-                                    Tap to play.
-                                  </span>
-                                </div>
-                              </button>
-                            )}
-
-                            {/* Bottom Status Bar */}
-                            <button
-                              type="button"
-                              onClick={() => handleSubCardClick(sub)}
-                              className={`flex w-full flex-col items-center justify-center gap-1 px-4 py-3 text-center transition-colors ${
-                                status.unlocked
-                                  ? 'border-t border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
-                                  : 'border-t border-purple-500/30 bg-[#141418] text-amber-300 hover:bg-purple-500/15'
-                              }`}
-                            >
-                              {status.unlocked ? (
-                                <span className="inline-flex items-center gap-2 text-xs font-bold sm:text-sm">
-                                  <Unlock className="h-4 w-4 text-emerald-400" />
-                                  <span>ভিডিওটি আনলক হয়েছে — এখন দেখুন</span>
-                                </span>
-                              ) : (
-                                <>
-                                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 sm:text-sm">
-                                    <Lock className="h-4 w-4 shrink-0 text-amber-400" />
-                                    <span>
-                                      লক করা আছে • আনলক করতে{' '}
-                                      {toBanglaDigits(status.clicksRequired)}টি অ্যাড ক্লিক করুন (বাকি:{' '}
-                                      {toBanglaDigits(status.remainingClicks)})
+                                ) : (
+                                  <>
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 sm:text-sm">
+                                      <Lock className="h-4 w-4 shrink-0 text-amber-400" />
+                                      <span>
+                                        লক করা আছে • আনলক করতে{' '}
+                                        {toBanglaDigits(status.clicksRequired)}টি অ্যাড ক্লিক করুন (বাকি:{' '}
+                                        {toBanglaDigits(status.remainingClicks)})
+                                      </span>
                                     </span>
-                                  </span>
-                                  <span className="text-[11px] font-medium text-zinc-400 sm:text-xs">
-                                    অ্যাডটি রান করে {toBanglaDigits(cooldownSeconds)} সেকেন্ড অপেক্ষা
-                                    করুন, তারপর ফিরে আসুন।
-                                  </span>
-                                </>
-                              )}
-                            </button>
+                                    <span className="text-[11px] font-medium text-zinc-400 sm:text-xs">
+                                      অ্যাডটি রান করে {toBanglaDigits(cooldownSeconds)} সেকেন্ড অপেক্ষা
+                                      করুন, তারপর ফিরে আসুন।
+                                    </span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
                           </div>
-                        </div>
 
-                        {/* Mobile: Display Banner immediately below the active (first) video player & lock bar */}
-                        {!isDesktop && idx === 0 && <HomepageSideAndDisplayBanners compact />}
-                      </div>
-                    );
-                  })}
-                </div>
+                          {/* Mobile/Tablet: Display Banner #1 immediately below the first video player & lock bar */}
+                          {!isXlDesktop && idx === 0 && (
+                            <HomepageSideAndDisplayBanners slotIndex={0} compact />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Mobile/Tablet: Display Banner #2+ below the sub-video parts list */}
+                  {!isXlDesktop && <HomepageSideAndDisplayBanners fromIndex={1} compact />}
+                </>
               ) : (
-                !isDesktop && <HomepageSideAndDisplayBanners compact />
+                <>
+                  {!isXlDesktop && <HomepageSideAndDisplayBanners slotIndex={0} compact />}
+                  {!isXlDesktop && <HomepageSideAndDisplayBanners fromIndex={1} compact />}
+                </>
               )
             )}
 
-            {/* Native Banner below sub-video parts */}
-            <div className="pt-2">
-              <HomepageNativeBanner compact />
-            </div>
+            {/* Native Banner #1 below sub-video parts */}
+            <HomepageNativeBanner slotIndex={0} compact />
+
+            {/* Additional Native Banners (#2+) at bottom with generous spacing */}
+            <HomepageNativeBanner fromIndex={1} compact />
           </div>
 
-          {/* Desktop: Sticky Right Sidebar (300x250 Display Banner) */}
-          {isDesktop && (
-            <aside className="w-[320px] shrink-0 sticky top-20">
-              <HomepageSideAndDisplayBanners compact />
-            </aside>
-          )}
+          {/* Right Sticky Sidebar (Banner #2+ when 2+ banners exist, or Banner #1 when only 1 exists) */}
+          <aside className="hidden xl:flex flex-col gap-4 sticky top-20">
+            {isXlDesktop && displayCodes.length >= 2 ? (
+              <HomepageSideAndDisplayBanners fromIndex={1} compact />
+            ) : isXlDesktop && displayCodes.length === 1 ? (
+              <HomepageSideAndDisplayBanners slotIndex={0} compact />
+            ) : null}
+          </aside>
         </div>
       </main>
 
