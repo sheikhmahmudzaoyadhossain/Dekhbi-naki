@@ -3,11 +3,15 @@ import { useAuth } from '../context/AuthContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { AdUnit } from './AdUnit';
 
+interface AdSectionProps {
+  compact?: boolean;
+}
+
 /**
  * Renders the Native Banner ad unit (and optional Smartlink pill) on public pages.
  * Automatically disabled for logged-in admins or on /admin routes.
  */
-export function HomepageNativeBanner() {
+export function HomepageNativeBanner({ compact = false }: AdSectionProps) {
   const { settings } = useSiteSettings();
   const { isAdmin, authLoading } = useAuth();
   const { pathname } = useLocation();
@@ -26,7 +30,11 @@ export function HomepageNativeBanner() {
   return (
     <section
       aria-label="Sponsored Native Content"
-      className="max-w-7xl mx-auto px-3 sm:px-6 my-4"
+      className={
+        compact
+          ? 'w-full max-w-full overflow-hidden my-3'
+          : 'max-w-7xl mx-auto px-3 sm:px-6 my-4'
+      }
     >
       {hasNative && (
         <AdUnit
@@ -56,7 +64,7 @@ export function HomepageNativeBanner() {
  * Renders the Display Banner (e.g., 300x250 / 320x50) in a clean centered container.
  * Automatically disabled for logged-in admins or on /admin routes.
  */
-export function HomepageSideAndDisplayBanners() {
+export function HomepageSideAndDisplayBanners({ compact = false }: AdSectionProps) {
   const { settings } = useSiteSettings();
   const { isAdmin, authLoading } = useAuth();
   const { pathname } = useLocation();
@@ -73,7 +81,11 @@ export function HomepageSideAndDisplayBanners() {
   return (
     <section
       aria-label="Sponsored Display Banner"
-      className="max-w-7xl mx-auto px-3 sm:px-6 my-4"
+      className={
+        compact
+          ? 'w-full max-w-full overflow-hidden flex justify-center my-3'
+          : 'max-w-7xl mx-auto px-3 sm:px-6 my-4'
+      }
     >
       <AdUnit
         code={settings.ad_sidebar_banner_code}

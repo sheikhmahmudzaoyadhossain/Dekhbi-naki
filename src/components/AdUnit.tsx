@@ -96,12 +96,12 @@ export function AdUnit({
   variant = 'auto',
   className = '',
 }: AdUnitProps) {
-  const { isAdmin } = useAuth();
+  const { isAdmin, authLoading } = useAuth();
   const location = useLocation();
   const containerRef = useRef<HTMLDivElement>(null);
 
   const trimmed = code?.trim() ?? '';
-  const isBlocked = isAdmin || location.pathname.startsWith('/admin');
+  const isBlocked = authLoading || isAdmin || location.pathname.startsWith('/admin');
   const isActive = !isBlocked && enabled && trimmed.length > 0;
   const isAtOptionsBanner =
     variant === 'display' ||
@@ -139,7 +139,9 @@ export function AdUnit({
     const srcDoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head><body>${trimmed}</body></html>`;
 
     return (
-      <div className={`my-4 flex max-w-full justify-center overflow-hidden ${className}`}>
+      <div
+        className={`my-3 flex w-full max-w-full items-center justify-center overflow-hidden ${className}`}
+      >
         <iframe
           title="Sponsored Banner"
           srcDoc={srcDoc}
@@ -162,7 +164,7 @@ export function AdUnit({
   return (
     <div
       ref={containerRef}
-      className={`my-4 flex max-w-full justify-center overflow-hidden ${className}`}
+      className={`my-3 flex w-full max-w-full items-center justify-center overflow-hidden ${className}`}
     />
   );
 }

@@ -118,6 +118,18 @@ export function VideoDetailPage() {
 
   const { isAdmin, authLoading } = useAuth();
   const { getGateStatus, triggerGate, cooldownSeconds, warningMessage } = useAdGate();
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -287,147 +299,168 @@ export function VideoDetailPage() {
     <div className="flex min-h-screen flex-col bg-[#0a0a0c] text-zinc-100">
       <Header />
 
-      {/* Centered Dark Theatre Layout */}
-      <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-        {/* 100% Clean Top Cover Image Card */}
-        <div className="rounded-3xl bg-gradient-to-r from-teal-400 via-cyan-500 to-purple-500 p-[2px] shadow-[0_0_40px_rgba(45,212,191,0.18)]">
-          <div className="relative aspect-video w-full overflow-hidden rounded-[22px] bg-black">
-            <img
-              src={video.thumbnail_url}
-              alt={video.title}
-              className="h-full w-full bg-black object-contain"
-            />
-            <button
-              type="button"
-              onClick={() => navigate('/')}
-              aria-label="Back to Home"
-              className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-zinc-200 ring-1 ring-white/20 backdrop-blur-md transition-colors hover:bg-black hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* 1. ALL Image Parts First (Clean full-width <img> cards, NO player, NO play button, NO ad-gate) */}
-        {imageParts.length > 0 && (
-          <div className="space-y-6">
-            {imageParts.map((imgPart) => (
-              <div
-                key={imgPart.id}
-                className="rounded-2xl bg-gradient-to-r from-teal-400 via-purple-500 to-fuchsia-500 p-[1.5px] shadow-[0_0_28px_rgba(45,212,191,0.16)]"
-              >
-                <div className="overflow-hidden rounded-[15px] bg-black">
-                  <img
-                    src={imgPart.video_url}
-                    alt=""
-                    loading="lazy"
-                    className="h-auto w-full bg-black object-contain"
-                  />
-                </div>
+      {/* Responsive Theatre + Sticky Sidebar Layout */}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-2 py-4 sm:px-6 sm:py-8">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
+          {/* Left / Main Column: Cover, Image Parts, Video Parts & Native Banner */}
+          <div className="min-w-0 flex-1 space-y-6">
+            {/* 100% Clean Top Cover Image Card */}
+            <div className="rounded-3xl bg-gradient-to-r from-teal-400 via-cyan-500 to-purple-500 p-[2px] shadow-[0_0_40px_rgba(45,212,191,0.18)]">
+              <div className="relative aspect-video w-full overflow-hidden rounded-[22px] bg-black">
+                <img
+                  src={video.thumbnail_url}
+                  alt={video.title}
+                  className="h-full w-full bg-black object-contain"
+                />
+                <button
+                  type="button"
+                  onClick={() => navigate('/')}
+                  aria-label="Back to Home"
+                  className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-zinc-200 ring-1 ring-white/20 backdrop-blur-md transition-colors hover:bg-black hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-            ))}
-          </div>
-        )}
+            </div>
 
-        {/* Inline Ad-Gate Verification Warning / Status */}
-        {warningMessage && (
-          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-center text-xs font-semibold text-amber-300 sm:text-sm">
-            {warningMessage}
-          </div>
-        )}
-
-        {/* 2. ALL Video Parts Below with Click-Gate & In-Page Player */}
-        {videoParts.length === 0 && imageParts.length === 0 ? (
-          <div className="rounded-2xl border border-white/10 bg-[#141418] py-12 text-center text-sm text-zinc-500">
-            No video parts added yet.
-          </div>
-        ) : (
-          videoParts.length > 0 && (
-            <div className="space-y-6">
-              {videoParts.map((sub) => {
-                const status = getGateStatus('sub', sub.id, video.custom_ad_link);
-                const isPlaying = Boolean(playingSubIds[sub.id]);
-
-                return (
+            {/* 1. ALL Image Parts First (Clean full-width <img> cards, NO player, NO play button, NO ad-gate) */}
+            {imageParts.length > 0 && (
+              <div className="space-y-6">
+                {imageParts.map((imgPart) => (
                   <div
-                    key={sub.id}
-                    className={`rounded-2xl p-[1.5px] transition-all duration-300 ${
-                      status.unlocked
-                        ? 'bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-500 shadow-[0_0_28px_rgba(16,185,129,0.2)]'
-                        : 'bg-gradient-to-r from-teal-400 via-purple-500 to-fuchsia-500 shadow-[0_0_28px_rgba(168,85,247,0.2)]'
-                    }`}
+                    key={imgPart.id}
+                    className="rounded-2xl bg-gradient-to-r from-teal-400 via-purple-500 to-fuchsia-500 p-[1.5px] shadow-[0_0_28px_rgba(45,212,191,0.16)]"
                   >
                     <div className="overflow-hidden rounded-[15px] bg-black">
-                      {isPlaying ? (
-                        <VideoPlayer
-                          url={sub.video_url}
-                          videoType={sub.video_type}
-                          title={sub.title}
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleSubCardClick(sub)}
-                          className="group relative block aspect-video w-full overflow-hidden bg-black text-left focus:outline-none"
-                        >
-                          <SubVideoPreviewBackground sub={sub} />
-                          <div className="absolute inset-0 bg-black/40 transition-colors group-hover:bg-black/30" />
-
-                          {/* Center Glowing Purple Play Button + "Tap to play." Dark Pill */}
-                          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
-                            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-purple-600 text-white shadow-[0_0_35px_rgba(147,51,234,0.9)] ring-2 ring-purple-300/40 transition-transform group-hover:scale-110 group-hover:bg-purple-500">
-                              <Play className="ml-0.5 h-7 w-7 fill-current" />
-                            </span>
-                            <span className="rounded-full bg-black/80 px-4 py-1 text-xs font-semibold text-zinc-100 ring-1 ring-white/15 backdrop-blur-md">
-                              Tap to play.
-                            </span>
-                          </div>
-                        </button>
-                      )}
-
-                      {/* Bottom Status Bar */}
-                      <button
-                        type="button"
-                        onClick={() => handleSubCardClick(sub)}
-                        className={`flex w-full flex-col items-center justify-center gap-1 px-4 py-3 text-center transition-colors ${
-                          status.unlocked
-                            ? 'border-t border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
-                            : 'border-t border-purple-500/30 bg-[#141418] text-amber-300 hover:bg-purple-500/15'
-                        }`}
-                      >
-                        {status.unlocked ? (
-                          <span className="inline-flex items-center gap-2 text-xs font-bold sm:text-sm">
-                            <Unlock className="h-4 w-4 text-emerald-400" />
-                            <span>ভিডিওটি আনলক হয়েছে — এখন দেখুন</span>
-                          </span>
-                        ) : (
-                          <>
-                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 sm:text-sm">
-                              <Lock className="h-4 w-4 shrink-0 text-amber-400" />
-                              <span>
-                                লক করা আছে • আনলক করতে{' '}
-                                {toBanglaDigits(status.clicksRequired)}টি অ্যাড ক্লিক করুন (বাকি:{' '}
-                                {toBanglaDigits(status.remainingClicks)})
-                              </span>
-                            </span>
-                            <span className="text-[11px] font-medium text-zinc-400 sm:text-xs">
-                              অ্যাডটি রান করে {toBanglaDigits(cooldownSeconds)} সেকেন্ড অপেক্ষা
-                              করুন, তারপর ফিরে আসুন।
-                            </span>
-                          </>
-                        )}
-                      </button>
+                      <img
+                        src={imgPart.video_url}
+                        alt=""
+                        loading="lazy"
+                        className="h-auto w-full bg-black object-contain"
+                      />
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )
-        )}
+                ))}
+              </div>
+            )}
 
-        <div className="mt-8">
-          <HomepageSideAndDisplayBanners />
-          <HomepageNativeBanner />
+            {/* Inline Ad-Gate Verification Warning / Status */}
+            {warningMessage && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-center text-xs font-semibold text-amber-300 sm:text-sm">
+                {warningMessage}
+              </div>
+            )}
+
+            {/* 2. ALL Video Parts Below with Click-Gate & In-Page Player */}
+            {videoParts.length === 0 && imageParts.length === 0 ? (
+              <>
+                <div className="rounded-2xl border border-white/10 bg-[#141418] py-12 text-center text-sm text-zinc-500">
+                  No video parts added yet.
+                </div>
+                {!isDesktop && <HomepageSideAndDisplayBanners compact />}
+              </>
+            ) : (
+              videoParts.length > 0 ? (
+                <div className="space-y-6">
+                  {videoParts.map((sub, idx) => {
+                    const status = getGateStatus('sub', sub.id, video.custom_ad_link);
+                    const isPlaying = Boolean(playingSubIds[sub.id]);
+
+                    return (
+                      <div key={sub.id} className="space-y-4">
+                        <div
+                          className={`rounded-2xl p-[1.5px] transition-all duration-300 ${
+                            status.unlocked
+                              ? 'bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-500 shadow-[0_0_28px_rgba(16,185,129,0.2)]'
+                              : 'bg-gradient-to-r from-teal-400 via-purple-500 to-fuchsia-500 shadow-[0_0_28px_rgba(168,85,247,0.2)]'
+                          }`}
+                        >
+                          <div className="overflow-hidden rounded-[15px] bg-black">
+                            {isPlaying ? (
+                              <VideoPlayer
+                                url={sub.video_url}
+                                videoType={sub.video_type}
+                                title={sub.title}
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleSubCardClick(sub)}
+                                className="group relative block aspect-video w-full overflow-hidden bg-black text-left focus:outline-none"
+                              >
+                                <SubVideoPreviewBackground sub={sub} />
+                                <div className="absolute inset-0 bg-black/40 transition-colors group-hover:bg-black/30" />
+
+                                {/* Center Glowing Purple Play Button + "Tap to play." Dark Pill */}
+                                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
+                                  <span className="flex h-16 w-16 items-center justify-center rounded-full bg-purple-600 text-white shadow-[0_0_35px_rgba(147,51,234,0.9)] ring-2 ring-purple-300/40 transition-transform group-hover:scale-110 group-hover:bg-purple-500">
+                                    <Play className="ml-0.5 h-7 w-7 fill-current" />
+                                  </span>
+                                  <span className="rounded-full bg-black/80 px-4 py-1 text-xs font-semibold text-zinc-100 ring-1 ring-white/15 backdrop-blur-md">
+                                    Tap to play.
+                                  </span>
+                                </div>
+                              </button>
+                            )}
+
+                            {/* Bottom Status Bar */}
+                            <button
+                              type="button"
+                              onClick={() => handleSubCardClick(sub)}
+                              className={`flex w-full flex-col items-center justify-center gap-1 px-4 py-3 text-center transition-colors ${
+                                status.unlocked
+                                  ? 'border-t border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
+                                  : 'border-t border-purple-500/30 bg-[#141418] text-amber-300 hover:bg-purple-500/15'
+                              }`}
+                            >
+                              {status.unlocked ? (
+                                <span className="inline-flex items-center gap-2 text-xs font-bold sm:text-sm">
+                                  <Unlock className="h-4 w-4 text-emerald-400" />
+                                  <span>ভিডিওটি আনলক হয়েছে — এখন দেখুন</span>
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 sm:text-sm">
+                                    <Lock className="h-4 w-4 shrink-0 text-amber-400" />
+                                    <span>
+                                      লক করা আছে • আনলক করতে{' '}
+                                      {toBanglaDigits(status.clicksRequired)}টি অ্যাড ক্লিক করুন (বাকি:{' '}
+                                      {toBanglaDigits(status.remainingClicks)})
+                                    </span>
+                                  </span>
+                                  <span className="text-[11px] font-medium text-zinc-400 sm:text-xs">
+                                    অ্যাডটি রান করে {toBanglaDigits(cooldownSeconds)} সেকেন্ড অপেক্ষা
+                                    করুন, তারপর ফিরে আসুন।
+                                  </span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Mobile: Display Banner immediately below the active (first) video player & lock bar */}
+                        {!isDesktop && idx === 0 && <HomepageSideAndDisplayBanners compact />}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                !isDesktop && <HomepageSideAndDisplayBanners compact />
+              )
+            )}
+
+            {/* Native Banner below sub-video parts */}
+            <div className="pt-2">
+              <HomepageNativeBanner compact />
+            </div>
+          </div>
+
+          {/* Desktop: Sticky Right Sidebar (300x250 Display Banner) */}
+          {isDesktop && (
+            <aside className="w-[320px] shrink-0 sticky top-20">
+              <HomepageSideAndDisplayBanners compact />
+            </aside>
+          )}
         </div>
       </main>
 
