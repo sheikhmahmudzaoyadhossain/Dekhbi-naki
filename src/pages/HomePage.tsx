@@ -21,6 +21,7 @@ import {
 import { formatMonthYear, getViralScore, VideoCard } from '../components/VideoCard';
 import { Pagination } from '../components/Pagination';
 import { toBanglaDigits, useAdGate } from '../hooks/useAdGate';
+import { useScrollRestoration } from '../hooks/useScrollRestoration';
 
 type FilterTab = 'all' | 'trending' | 'latest' | 'most_viewed' | 'fresh';
 
@@ -38,12 +39,16 @@ export function HomePage() {
   const [activeFilter, setActiveFilter] = useState<FilterTab>(
     (searchParams.get('filter') as FilterTab) || 'all'
   );
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(() => {
+    const p = Number(searchParams.get('page'));
+    return Number.isFinite(p) && p >= 1 ? Math.floor(p) : 1;
+  });
   const [heroIndex, setHeroIndex] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const touchStartXRef = useRef<number | null>(null);
 
   const { triggerGate, cooldownSeconds, warningMessage } = useAdGate();
+  const { savePosition } = useScrollRestoration(!loading);
 
   useEffect(() => {
     const directVideoId = searchParams.get('v')?.trim();
@@ -212,6 +217,7 @@ export function HomePage() {
     });
 
     if (result.unlocked) {
+      savePosition(video.id);
       navigate(`/video/${video.slug}`);
     } else {
       const remaining = Math.max(0, result.clicksRequired - result.clicksDone);
@@ -461,6 +467,10 @@ export function HomePage() {
                 totalPages={totalPages}
                 onPageChange={(page) => {
                   setCurrentPage(page);
+                  const next = new URLSearchParams(searchParams);
+                  if (page > 1) next.set('page', String(page));
+                  else next.delete('page');
+                  setSearchParams(next, { replace: true });
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
               />

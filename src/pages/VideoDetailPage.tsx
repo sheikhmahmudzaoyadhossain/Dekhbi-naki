@@ -15,7 +15,12 @@ import {
   isDirectVideoFile,
   VideoPlayer,
 } from '../components/VideoPlayer';
-import { toBanglaDigits, useAdGate } from '../hooks/useAdGate';
+import {
+  parseDurationToSeconds,
+  toBanglaDigits,
+  useAdGate,
+} from '../hooks/useAdGate';
+import { useScrollRestoration } from '../hooks/useScrollRestoration';
 import { useAuth } from '../context/AuthContext';
 
 export function isImageUrl(url: string): boolean {
@@ -48,7 +53,13 @@ function withTimeFragment(url: string): string {
   return url.includes('#t=') ? url : `${url}#t=1`;
 }
 
-function SubVideoPreviewBackground({ sub }: { sub: SubVideo }) {
+function SubVideoPreviewBackground({
+  sub,
+  onDurationDetected,
+}: {
+  sub: SubVideo;
+  onDurationDetected?: (seconds: number) => void;
+}) {
   const [failed, setFailed] = useState(false);
 
   if (failed) {
@@ -85,6 +96,10 @@ function SubVideoPreviewBackground({ sub }: { sub: SubVideo }) {
         preload="metadata"
         playsInline
         muted
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) onDurationDetected?.(d);
+        }}
         onError={() => setFailed(true)}
         className="pointer-events-none h-full w-full object-cover opacity-85 transition-transform duration-500 group-hover:scale-105"
       />
@@ -98,6 +113,10 @@ function SubVideoPreviewBackground({ sub }: { sub: SubVideo }) {
         preload="metadata"
         playsInline
         muted
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) onDurationDetected?.(d);
+        }}
         onError={() => setFailed(true)}
         className="pointer-events-none h-full w-full object-cover opacity-85 transition-transform duration-500 group-hover:scale-105"
       />
@@ -113,12 +132,14 @@ export function VideoDetailPage() {
   const [video, setVideo] = useState<Video | null>(null);
   const [subVideos, setSubVideos] = useState<SubVideo[]>([]);
   const [playingSubIds, setPlayingSubIds] = useState<Record<string, boolean>>({});
+  const [detectedDurations, setDetectedDurations] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const viewLoggedRef = useRef<string | null>(null);
 
   const { isAdmin, authLoading } = useAuth();
   const { getGateStatus, triggerGate, cooldownSeconds, warningMessage } = useAdGate();
+  const { savePosition } = useScrollRestoration(!loading);
   const { displayCodes } = useActiveAds();
   const [isXlDesktop, setIsXlDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1280 : false
@@ -244,13 +265,24 @@ export function VideoDetailPage() {
     return { imageParts: imgs, videoParts: vids };
   }, [subVideos]);
 
+  const getEffectiveDurationSeconds = (sub: SubVideo): number | null => {
+    return (
+      detectedDurations[sub.id] ??
+      parseDurationToSeconds(sub.duration) ??
+      parseDurationToSeconds(video?.duration)
+    );
+  };
+
   const handleSubCardClick = (sub: SubVideo) => {
     if (!video) return;
+    savePosition(sub.id);
+    const durationSeconds = getEffectiveDurationSeconds(sub);
     const result = triggerGate({
       gateType: 'sub',
       targetId: sub.id,
       videoId: video.id,
       customAdLink: video.custom_ad_link,
+      durationSeconds,
     });
 
     if (result.unlocked) {
@@ -334,24 +366,59 @@ export function VideoDetailPage() {
               </div>
             </div>
 
-            {/* 1. ALL Image Parts First (Clean full-width <img> cards, NO player, NO play button, NO ad-gate) */}
+            {/* 1. ALL Image Parts First (1-Ad Click-Gate per image for non-admins) */}
             {imageParts.length > 0 && (
               <div className="space-y-6">
-                {imageParts.map((imgPart) => (
-                  <div
-                    key={imgPart.id}
-                    className="rounded-2xl bg-gradient-to-r from-teal-400 via-purple-500 to-fuchsia-500 p-[1.5px] shadow-[0_0_28px_rgba(45,212,191,0.16)]"
-                  >
-                    <div className="overflow-hidden rounded-[15px] bg-black">
-                      <img
-                        src={imgPart.video_url}
-                        alt=""
-                        loading="lazy"
-                        className="h-auto w-full bg-black object-contain"
-                      />
+                {imageParts.map((imgPart) => {
+                  const imgStatus = getGateStatus('image', imgPart.id, video.custom_ad_link);
+                  const unlocked = isAdmin || imgStatus.unlocked;
+
+                  return (
+                    <div
+                      key={imgPart.id}
+                      data-video-anchor={imgPart.id}
+                      className="rounded-2xl bg-gradient-to-r from-teal-400 via-purple-500 to-fuchsia-500 p-[1.5px] shadow-[0_0_28px_rgba(45,212,191,0.16)]"
+                    >
+                      <div className="relative overflow-hidden rounded-[15px] bg-black">
+                        {unlocked ? (
+                          <img
+                            src={imgPart.video_url}
+                            alt=""
+                            loading="lazy"
+                            className="h-auto w-full bg-black object-contain"
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              savePosition(imgPart.id);
+                              triggerGate({
+                                gateType: 'image',
+                                targetId: imgPart.id,
+                                videoId: video.id,
+                                customAdLink: video.custom_ad_link,
+                              });
+                            }}
+                            className="group relative block min-h-[240px] w-full overflow-hidden bg-black focus:outline-none"
+                          >
+                            <img
+                              src={imgPart.video_url}
+                              alt=""
+                              loading="lazy"
+                              className="pointer-events-none h-auto max-h-[460px] w-full scale-105 bg-black object-cover brightness-50 blur-xl select-none"
+                            />
+                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/35">
+                              <span className="inline-flex items-center gap-2 rounded-full bg-purple-600/90 px-5 py-2.5 text-xs font-bold text-white shadow-[0_0_30px_rgba(147,51,234,0.8)] ring-2 ring-purple-300/40 transition-transform group-hover:scale-105 group-hover:bg-purple-500 sm:text-sm">
+                                <Lock className="h-4 w-4" />
+                                Unlock Image (1 Ad)
+                              </span>
+                            </div>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
@@ -376,11 +443,17 @@ export function VideoDetailPage() {
                 <>
                   <div className="space-y-6">
                     {videoParts.map((sub, idx) => {
-                      const status = getGateStatus('sub', sub.id, video.custom_ad_link);
+                      const durationSeconds = getEffectiveDurationSeconds(sub);
+                      const status = getGateStatus(
+                        'sub',
+                        sub.id,
+                        video.custom_ad_link,
+                        durationSeconds
+                      );
                       const isPlaying = Boolean(playingSubIds[sub.id]);
 
                       return (
-                        <div key={sub.id} className="space-y-4">
+                        <div key={sub.id} data-video-anchor={sub.id} className="space-y-4">
                           <div
                             className={`rounded-2xl p-[1.5px] transition-all duration-300 ${
                               status.unlocked
@@ -401,7 +474,14 @@ export function VideoDetailPage() {
                                   onClick={() => handleSubCardClick(sub)}
                                   className="group relative block aspect-video w-full overflow-hidden bg-black text-left focus:outline-none"
                                 >
-                                  <SubVideoPreviewBackground sub={sub} />
+                                  <SubVideoPreviewBackground
+                                    sub={sub}
+                                    onDurationDetected={(sec) =>
+                                      setDetectedDurations((prev) =>
+                                        prev[sub.id] === sec ? prev : { ...prev, [sub.id]: sec }
+                                      )
+                                    }
+                                  />
                                   <div className="absolute inset-0 bg-black/40 transition-colors group-hover:bg-black/30" />
 
                                   {/* Center Glowing Purple Play Button + "Tap to play." Dark Pill */}

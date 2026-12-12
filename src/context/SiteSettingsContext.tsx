@@ -28,6 +28,8 @@ const DEFAULT_SETTINGS: SiteSettings = {
   ad_networks: [],
   clicks_required_main: 1,
   clicks_required_sub: 1,
+  ad_clicks_short_video: 1,
+  ad_clicks_long_video: 2,
   ad_cooldown_minutes: 10,
   ad_cooldown_seconds: 30,
   header_ad_script: null,
@@ -81,6 +83,14 @@ export function SiteSettingsProvider({ children }: { children: React.ReactNode }
             ? data.ad_direct_links.filter((u: unknown): u is string => typeof u === 'string' && u.trim().length > 0)
             : [],
           ad_networks: normalizeAdNetworks(data.ad_networks),
+          ad_clicks_short_video:
+            typeof data.ad_clicks_short_video === 'number'
+              ? data.ad_clicks_short_video
+              : data.clicks_required_sub ?? 1,
+          ad_clicks_long_video:
+            typeof data.ad_clicks_long_video === 'number'
+              ? data.ad_clicks_long_video
+              : 2,
         });
       }
     } catch (err) {

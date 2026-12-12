@@ -89,7 +89,8 @@ export function VideoPlayer({ url, videoType, title, poster }: VideoPlayerProps)
     setProxyFailed(false);
   }, [url]);
 
-  if (!url?.trim()) {
+  const trimmed = url?.trim() ?? '';
+  if (!trimmed) {
     return (
       <div className="flex aspect-video w-full flex-col items-center justify-center bg-black p-6 text-center">
         <PlayCircle className="mb-2 h-10 w-10 text-zinc-600" />
@@ -98,7 +99,22 @@ export function VideoPlayer({ url, videoType, title, poster }: VideoPlayerProps)
     );
   }
 
-  const parsed = parseVideoUrl(url, videoType);
+  // Never redirect to t.me or prompt "Open in Telegram" for unresolved tg:// references
+  if (/^(tg:\/\/|https?:\/\/(?:www\.)?(?:t\.me|telegram\.me)\/)/i.test(trimmed)) {
+    return (
+      <div className="flex aspect-video w-full flex-col items-center justify-center bg-black p-6 text-center">
+        <PlayCircle className="mb-2 h-10 w-10 text-amber-400/70" />
+        <p className="text-sm font-semibold text-zinc-200">
+          Video stream is being prepared for in-page playback.
+        </p>
+        <p className="mt-1 text-xs text-zinc-500">
+          Direct playback is required on the website without leaving the player.
+        </p>
+      </div>
+    );
+  }
+
+  const parsed = parseVideoUrl(trimmed, videoType);
 
   if (parsed.type === 'direct') {
     return <CustomVideoPlayer src={parsed.url} poster={poster} />;

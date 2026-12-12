@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   Maximize,
   Minimize,
@@ -35,6 +35,7 @@ function formatTime(seconds: number): string {
 }
 
 export function CustomVideoPlayer({ src, poster, onError }: CustomVideoPlayerProps) {
+  const playerId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
@@ -85,6 +86,17 @@ export function CustomVideoPlayer({ src, poster, onError }: CustomVideoPlayerPro
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
+
+  useEffect(() => {
+    const onOtherPlay = (e: Event) => {
+      const detail = (e as CustomEvent<{ playerId?: string }>).detail;
+      if (detail?.playerId && detail.playerId !== playerId) {
+        videoRef.current?.pause();
+      }
+    };
+    window.addEventListener('dekhbi:video-play', onOtherPlay);
+    return () => window.removeEventListener('dekhbi:video-play', onOtherPlay);
+  }, [playerId]);
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
@@ -234,7 +246,17 @@ export function CustomVideoPlayer({ src, poster, onError }: CustomVideoPlayerPro
         disablePictureInPicture
         onContextMenu={(e) => e.preventDefault()}
         onError={onError}
-        onPlay={() => setIsPlaying(true)}
+        onPlay={() => {
+          setIsPlaying(true);
+          window.dispatchEvent(
+            new CustomEvent('dekhbi:video-play', { detail: { playerId } })
+          );
+          document.querySelectorAll('video').forEach((el) => {
+            if (el !== videoRef.current && !el.paused) {
+              el.pause();
+            }
+          });
+        }}
         onPause={() => setIsPlaying(false)}
         onEnded={() => {
           setIsPlaying(false);

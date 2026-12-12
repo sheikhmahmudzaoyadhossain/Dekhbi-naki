@@ -55,6 +55,7 @@ export function VideoCard({
   return (
     <button
       type="button"
+      data-video-anchor={video.id}
       onClick={() => onCardClick(video)}
       className="group flex w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#141418] text-left transition-all duration-300 hover:-translate-y-1 hover:border-amber-500/50 hover:shadow-[0_10px_30px_rgba(245,158,11,0.12)] focus:outline-none focus:ring-2 focus:ring-amber-500/40"
     >

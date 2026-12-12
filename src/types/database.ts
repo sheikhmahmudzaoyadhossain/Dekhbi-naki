@@ -19,6 +19,8 @@ export interface SiteSettings {
   ad_networks: AdNetworkConfig[];
   clicks_required_main: number;
   clicks_required_sub: number;
+  ad_clicks_short_video: number;
+  ad_clicks_long_video: number;
   ad_cooldown_minutes: number;
   ad_cooldown_seconds: number;
   header_ad_script: string | null;
@@ -87,6 +89,7 @@ export interface SubVideo {
   thumbnail_url: string | null;
   video_url: string;
   video_type: VideoType;
+  duration?: string | null;
   sort_order: number;
   created_at: string;
 }

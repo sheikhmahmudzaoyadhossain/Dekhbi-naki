@@ -6,7 +6,78 @@ import { useAuth } from '../context/AuthContext';
 const STORAGE_KEY = 'dn_ad_gate_v1';
 const PENDING_KEY = 'dn_ad_pending_v1';
 const ROTATION_KEY = 'dn_ad_rotation_idx';
+const UNLOCKED_IMAGES_KEY = 'dn_unlocked_images_v1';
 const MIN_SESSION_UNLOCK_MS = 30 * 60 * 1000;
+const LONG_VIDEO_THRESHOLD_SEC = 360; // 6 minutes
+
+export function parseDurationToSeconds(raw?: string | number | null): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > 0 ? raw : null;
+  }
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed || trimmed === '00:00' || trimmed === '0:00' || trimmed === '0') {
+    return null;
+  }
+
+  // Colon-separated HH:MM:SS or MM:SS
+  if (/^\d+(:\d{1,2}){1,2}$/.test(trimmed)) {
+    const parts = trimmed.split(':').map((p) => Number(p));
+    if (parts.some((n) => !Number.isFinite(n))) return null;
+    if (parts.length === 2) {
+      const total = parts[0] * 60 + parts[1];
+      return total > 0 ? total : null;
+    }
+    if (parts.length === 3) {
+      const total = parts[0] * 3600 + parts[1] * 60 + parts[2];
+      return total > 0 ? total : null;
+    }
+  }
+
+  // Text formats like "1h 5m", "4m", "6 min", "45s"
+  let total = 0;
+  let matched = false;
+  const hMatch = trimmed.match(/(\d+(?:\.\d+)?)\s*h/);
+  const mMatch = trimmed.match(/(\d+(?:\.\d+)?)\s*m/);
+  const sMatch = trimmed.match(/(\d+(?:\.\d+)?)\s*s/);
+  if (hMatch) {
+    total += Number(hMatch[1]) * 3600;
+    matched = true;
+  }
+  if (mMatch) {
+    total += Number(mMatch[1]) * 60;
+    matched = true;
+  }
+  if (sMatch) {
+    total += Number(sMatch[1]);
+    matched = true;
+  }
+  if (matched) return total > 0 ? total : null;
+
+  const numeric = Number(trimmed);
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : null;
+}
+
+function readUnlockedImages(): Record<string, boolean> {
+  try {
+    const raw = sessionStorage.getItem(UNLOCKED_IMAGES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return typeof parsed === 'object' && parsed !== null ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function markImageUnlocked(imageId: string): void {
+  try {
+    const current = readUnlockedImages();
+    current[imageId] = true;
+    sessionStorage.setItem(UNLOCKED_IMAGES_KEY, JSON.stringify(current));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const BANGLA_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 
@@ -98,10 +169,11 @@ function getNextRotatedAdLink(links: string[]): string | null {
 }
 
 export interface GateCheckParams {
-  gateType: 'main' | 'sub';
+  gateType: 'main' | 'sub' | 'image';
   targetId: string;
   videoId: string;
   customAdLink?: string | null;
+  durationSeconds?: number | null;
 }
 
 export interface GateStatusResult {
@@ -123,14 +195,36 @@ export function useAdGate() {
     typeof settings.ad_cooldown_seconds === 'number' && settings.ad_cooldown_seconds > 0
       ? settings.ad_cooldown_seconds
       : 3;
-  const subClicksRequired =
-    typeof settings.clicks_required_sub === 'number' && settings.clicks_required_sub >= 0
+  const shortVideoClicks =
+    typeof settings.ad_clicks_short_video === 'number' && settings.ad_clicks_short_video >= 0
+      ? settings.ad_clicks_short_video
+      : typeof settings.clicks_required_sub === 'number' && settings.clicks_required_sub >= 0
       ? settings.clicks_required_sub
+      : 1;
+  const longVideoClicks =
+    typeof settings.ad_clicks_long_video === 'number' && settings.ad_clicks_long_video >= 0
+      ? settings.ad_clicks_long_video
       : 2;
   const mainClicksRequired =
     typeof settings.clicks_required_main === 'number' && settings.clicks_required_main >= 0
       ? settings.clicks_required_main
       : 1;
+
+  const resolveClicksRequired = useCallback(
+    (gateType: 'main' | 'sub' | 'image', durationSeconds?: number | null) => {
+      if (gateType === 'main') return mainClicksRequired;
+      if (gateType === 'image') return 1;
+      if (
+        typeof durationSeconds === 'number' &&
+        Number.isFinite(durationSeconds) &&
+        durationSeconds >= LONG_VIDEO_THRESHOLD_SEC
+      ) {
+        return longVideoClicks;
+      }
+      return shortVideoClicks;
+    },
+    [mainClicksRequired, shortVideoClicks, longVideoClicks]
+  );
 
   const waitMs = cooldownSeconds * 1000;
   const globalDirectLinks = settings.ad_direct_links;
@@ -225,15 +319,20 @@ export function useAdGate() {
 
   const getGateStatus = useCallback(
     (
-      gateType: 'main' | 'sub',
+      gateType: 'main' | 'sub' | 'image',
       targetId: string,
-      customAdLink?: string | null
+      customAdLink?: string | null,
+      durationSeconds?: number | null
     ): GateStatusResult => {
       if (isAdmin) {
         return { unlocked: true, clicksDone: 0, clicksRequired: 0, remainingClicks: 0 };
       }
 
-      const clicksRequired = gateType === 'main' ? mainClicksRequired : subClicksRequired;
+      if (gateType === 'image' && readUnlockedImages()[targetId]) {
+        return { unlocked: true, clicksDone: 1, clicksRequired: 1, remainingClicks: 0 };
+      }
+
+      const clicksRequired = resolveClicksRequired(gateType, durationSeconds);
       const hasAdLink =
         Boolean(customAdLink?.trim()) || globalDirectLinks.length > 0;
 
@@ -289,25 +388,57 @@ export function useAdGate() {
         remainingClicks: Math.max(0, clicksRequired - clicksDone),
       };
     },
-    [isAdmin, mainClicksRequired, subClicksRequired, globalDirectLinks.length]
+    [isAdmin, resolveClicksRequired, globalDirectLinks.length]
   );
 
   const triggerGate = useCallback(
-    ({ gateType, targetId, videoId, customAdLink }: GateCheckParams): GateStatusResult => {
+    ({
+      gateType,
+      targetId,
+      videoId,
+      customAdLink,
+      durationSeconds,
+    }: GateCheckParams): GateStatusResult => {
       if (isAdmin) {
         return { unlocked: true, clicksDone: 0, clicksRequired: 0, remainingClicks: 0 };
       }
 
-      const clicksRequired = gateType === 'main' ? mainClicksRequired : subClicksRequired;
+      if (gateType === 'image' && readUnlockedImages()[targetId]) {
+        return { unlocked: true, clicksDone: 1, clicksRequired: 1, remainingClicks: 0 };
+      }
+
+      const clicksRequired = resolveClicksRequired(gateType, durationSeconds);
 
       const adUrl =
         customAdLink?.trim() || getNextRotatedAdLink(globalDirectLinks);
 
       if (clicksRequired <= 0 || !adUrl) {
+        if (gateType === 'image') {
+          markImageUnlocked(targetId);
+          setTick((t) => t + 1);
+        }
         return {
           unlocked: true,
           clicksDone: clicksRequired,
           clicksRequired,
+          remainingClicks: 0,
+        };
+      }
+
+      // 1-ad Click-Gate per image: open rotated ad link, log click, and immediately unlock in session
+      if (gateType === 'image') {
+        markImageUnlocked(targetId);
+        setTick((t) => t + 1);
+        void supabase
+          .rpc('increment_video_ad_click', { p_video_id: videoId })
+          .then(({ error }) => {
+            if (error) console.error('Failed to log image ad click:', error.message);
+          });
+        window.open(adUrl, '_blank', 'noopener,noreferrer');
+        return {
+          unlocked: true,
+          clicksDone: 1,
+          clicksRequired: 1,
           remainingClicks: 0,
         };
       }
@@ -371,8 +502,7 @@ export function useAdGate() {
     },
     [
       isAdmin,
-      mainClicksRequired,
-      subClicksRequired,
+      resolveClicksRequired,
       globalDirectLinks,
       waitMs,
       cooldownSeconds,

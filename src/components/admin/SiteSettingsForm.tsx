@@ -88,7 +88,12 @@ export function SiteSettingsForm() {
 
   const [adLinks, setAdLinks] = useState<string[]>(settings.ad_direct_links);
   const [newAdLink, setNewAdLink] = useState('');
-  const [clicksSub, setClicksSub] = useState(settings.clicks_required_sub);
+  const [shortVideoClicks, setShortVideoClicks] = useState(
+    settings.ad_clicks_short_video ?? settings.clicks_required_sub ?? 1
+  );
+  const [longVideoClicks, setLongVideoClicks] = useState(
+    settings.ad_clicks_long_video ?? 2
+  );
   const [cooldownSeconds, setCooldownSeconds] = useState(settings.ad_cooldown_seconds);
 
   // Multi-Network Ad Manager
@@ -104,7 +109,8 @@ export function SiteSettingsForm() {
     setLogoUrl(settings.logo_url ?? '');
     setAdLinks(settings.ad_direct_links);
     setAdNetworks(settings.ad_networks ?? []);
-    setClicksSub(settings.clicks_required_sub);
+    setShortVideoClicks(settings.ad_clicks_short_video ?? settings.clicks_required_sub ?? 1);
+    setLongVideoClicks(settings.ad_clicks_long_video ?? 2);
     setCooldownSeconds(settings.ad_cooldown_seconds);
   }, [settings]);
 
@@ -187,7 +193,9 @@ export function SiteSettingsForm() {
           ad_direct_links: adLinks.map((l) => l.trim()).filter(Boolean),
           ad_networks: cleanedNetworks,
           clicks_required_main: settings.clicks_required_main,
-          clicks_required_sub: Math.max(0, Number(clicksSub) || 0),
+          clicks_required_sub: Math.max(0, Number(shortVideoClicks) || 0),
+          ad_clicks_short_video: Math.max(0, Number(shortVideoClicks) || 0),
+          ad_clicks_long_video: Math.max(0, Number(longVideoClicks) || 0),
           ad_cooldown_seconds: Math.max(1, Math.floor(Number(cooldownSeconds) || 30)),
           updated_at: new Date().toISOString(),
         },
@@ -298,16 +306,29 @@ export function SiteSettingsForm() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                Sub-Video Ad Clicks Required
+                Short Videos (1–5 Minutes) — Ads Required
               </label>
               <input
                 type="number"
                 min={0}
-                value={clicksSub}
-                onChange={(e) => setClicksSub(Number(e.target.value))}
+                value={shortVideoClicks}
+                onChange={(e) => setShortVideoClicks(Number(e.target.value))}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-base text-white outline-none focus:border-amber-500 sm:text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                Long Videos (6+ Minutes / Unlimited) — Ads Required
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={longVideoClicks}
+                onChange={(e) => setLongVideoClicks(Number(e.target.value))}
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-base text-white outline-none focus:border-amber-500 sm:text-sm"
               />
             </div>

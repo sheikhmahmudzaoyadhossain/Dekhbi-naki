@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Clock,
   ExternalLink,
@@ -21,6 +21,7 @@ import {
 import { getViralScore, VideoCard } from '../components/VideoCard';
 import { Pagination } from '../components/Pagination';
 import { toBanglaDigits, useAdGate } from '../hooks/useAdGate';
+import { useScrollRestoration } from '../hooks/useScrollRestoration';
 
 export type VideoListMode = 'all' | 'trending' | 'latest' | 'most_viewed' | 'fresh';
 
@@ -64,16 +65,22 @@ const MODE_META: Record<
 
 export function VideoListPage({ mode }: VideoListPageProps) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [videos, setVideos] = useState<VideoWithSubCount[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(() => {
+    const p = Number(searchParams.get('page'));
+    return Number.isFinite(p) && p >= 1 ? Math.floor(p) : 1;
+  });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const { triggerGate, cooldownSeconds, warningMessage } = useAdGate();
+  const { savePosition } = useScrollRestoration(!loading);
 
   useEffect(() => {
-    setCurrentPage(1);
-  }, [mode]);
+    const p = Number(searchParams.get('page'));
+    setCurrentPage(Number.isFinite(p) && p >= 1 ? Math.floor(p) : 1);
+  }, [mode, searchParams]);
 
   useEffect(() => {
     let active = true;
@@ -158,6 +165,7 @@ export function VideoListPage({ mode }: VideoListPageProps) {
     });
 
     if (result.unlocked) {
+      savePosition(video.id);
       navigate(`/video/${video.slug}`);
     } else {
       const remaining = Math.max(0, result.clicksRequired - result.clicksDone);
@@ -236,6 +244,10 @@ export function VideoListPage({ mode }: VideoListPageProps) {
               totalPages={totalPages}
               onPageChange={(page) => {
                 setCurrentPage(page);
+                const next = new URLSearchParams(searchParams);
+                if (page > 1) next.set('page', String(page));
+                else next.delete('page');
+                setSearchParams(next, { replace: true });
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
             />
